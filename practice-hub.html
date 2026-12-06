@@ -204,14 +204,65 @@ tr.result-row:hover{background:var(--row-hover-tint);}
   #print-sheet *{display:revert !important;}
   body{background:#fff;}
 }
+
+/* ===== redesign additions ===== */
+code{font-family:var(--font-mono);font-size:0.8em;background:var(--tag-diff-bg);padding:1px 5px;border-radius:3px;}
+.pill{display:inline-block;font-family:var(--font-mono);font-size:0.68rem;padding:2px 9px;border-radius:20px;margin-right:6px;}
+.pill.due{background:var(--tag-diff-bg);color:var(--ink-soft);}
+.pill.soon{background:var(--mid-bg);color:var(--mid-text);}
+.pill.overdue{background:var(--bad-bg);color:var(--bad);}
+.pill.ontime{background:var(--good-bg);color:var(--good);}
+.pill.late{background:var(--mid-bg);color:var(--mid-text);}
+.card.overdue{border-color:var(--bad);background:linear-gradient(var(--bad-bg),var(--bad-bg)),var(--paper-card);}
+.card.soon{border-color:var(--mid-text);background:linear-gradient(var(--mid-bg),var(--mid-bg)),var(--paper-card);}
+.qhead{display:flex;flex-wrap:wrap;gap:4px 0;align-items:center;margin-bottom:4px;}
+.qimg{max-width:100%;max-height:360px;border-radius:5px;border:1px solid var(--line);margin:4px 0 10px;display:block;cursor:zoom-in;background:#fff;}
+.q-clip{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}
+.link{color:var(--maths);cursor:pointer;font-family:var(--font-mono);font-size:0.74rem;text-transform:uppercase;letter-spacing:0.03em;}
+.link.bad{color:var(--bad);font-weight:600;}
+.card-actions{display:flex;gap:18px;justify-content:flex-end;margin-top:10px;}
+.kids{display:flex;gap:6px;flex-wrap:wrap;}
+.kid{font-size:0.72rem;border:1px solid;border-radius:20px;padding:2px 10px;font-family:var(--font-mono);}
+.subj-head{font-family:var(--font-display);font-weight:700;font-size:1.15rem;margin:26px 0 10px;padding-bottom:6px;border-bottom:1.5px solid;}
+.subj-row{display:flex;align-items:center;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);}
+.swatch{width:28px;height:28px;border-radius:50%;cursor:pointer;border:3px solid transparent;display:inline-block;}
+.swatch.on{border-color:#fff;}
+.btn.sm{padding:7px 12px;font-size:0.7rem;}
+.filebtn{display:inline-block;}
+.img-prev{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.img-prev img{max-height:90px;max-width:140px;border-radius:4px;border:1px solid var(--line);cursor:zoom-in;}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.93);z-index:1000;display:flex;align-items:center;justify-content:center;flex-direction:column;padding:10px;}
+.lightbox img{max-width:100%;max-height:92vh;object-fit:contain;background:#fff;}
+.lb-x{color:var(--ink-soft);font-family:var(--font-mono);font-size:.7rem;margin-top:8px;}
+.done-panel{margin-top:10px;padding:12px;border:1.5px dashed var(--line);border-radius:6px;}
+.own{margin-top:8px;padding:10px 12px;background:var(--hover-tint);border-radius:5px;font-size:.88rem;}
+.own .lbl{font-family:var(--font-mono);font-size:.66rem;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px;}
+.summary .big{font-family:var(--font-display);font-size:2.3rem;font-weight:700;line-height:1;}
+.sum-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);}
+.link-row{cursor:pointer;}
+.sum-text{flex:1;font-size:.88rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.done-head{font-family:var(--font-mono);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);cursor:pointer;margin:12px 0 10px;user-select:none;}
+.day-head{font-family:var(--font-display);font-weight:700;font-size:1.05rem;margin:24px 0 8px;}
+.pick-grid{display:flex;flex-direction:column;gap:12px;max-width:420px;}
+.pick{font-family:var(--font-display);font-size:1.4rem;font-weight:600;padding:22px;border:2px solid;border-radius:8px;cursor:pointer;background:transparent;color:var(--ink);}
+.pick.parent{border-color:var(--ink);}
+.whoami{font-family:var(--font-mono);font-size:.75rem;border:1.5px solid var(--ink);border-radius:20px;padding:5px 12px;cursor:pointer;text-transform:uppercase;letter-spacing:.03em;}
+.timer{z-index:5;}
+@media (max-width:520px){
+  .wrap{padding:20px 14px 80px;}
+  nav.tabs{gap:4px;}
+  nav.tabs button{padding:8px 9px;font-size:0.68rem;}
+  .card{padding:16px 16px;}
+}
+
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
 
 <script>
+// Reference notes keep their original three subjects (unchanged); question subjects are dynamic (see state.subjects).
 const SUBJECTS=['Maths','Science','English'];
-const DIFFS=['Standard','Extension','Challenge'];
 
 const firebaseConfig = {
   apiKey: "AIzaSyDpwtdP6oVwBou-5ZtLc-BxMns8P2WIzmc",
@@ -224,167 +275,10 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
-const loadedFlags = {children:false, qbank:false, tests:false, results:false, reference:false, backupSettings:false};
-function markLoaded(key){
-  loadedFlags[key]=true;
-  if(Object.values(loadedFlags).every(Boolean)) state.loaded=true;
-}
-
-function getRememberedTab(){
-  try{ return localStorage.getItem('ph_last_tab'); } catch(e){ return null; }
-}
-function setRememberedTab(t){
-  try{ localStorage.setItem('ph_last_tab', t); } catch(e){}
-}
-
-let state={
-  tab: (getRememberedTab() && ['practice','results','manage','reference'].includes(getRememberedTab())) ? getRememberedTab() : 'practice',
-  currentChild:null,
-  children:[],
-  qbank:[],
-  tests:[],
-  results:{}, // childId -> array
-  reference:[], // reference/cheat-sheet notes
-  activeAttempt:null, // {type:'question'|'test', ...runtime}
-  loaded:false,
-  addingChild:false,
-  pendingDelete:null, // {type:'question'|'test'|'reference', id}
-  qFormError:'',
-  tfFormError:'',
-  bulkText:'',
-  bulkMsg:'',
-  subjectFilter:'All',
-  // Results tab filters — separate from subjectFilter reuse below since these are
-  // specific to the comparison view (which test, which date-posted range).
-  resultsTestFilter:'all', // 'all' | 'standalone' | a specific test id
-  resultsDatePreset:'all', // 'all'|'today'|'7d'|'30d'|'month'|'year'|'custom'
-  resultsDateFrom:null,
-  resultsDateTo:null,
-  topicBreakdownExpanded:false,
-  refSearch:'',
-  refBulkText:'',
-  refBulkMsg:'',
-  refFormError:'',
-  // Backup reminder settings — shared/family-wide like everything else in Firestore,
-  // not per-device localStorage, since "have we backed up" and "how do we want to
-  // be reminded" are facts about the family's data, not about any one phone.
-  backupSettings: {mode:'monthly', dayOfMonth:1, intervalDays:14, lastBackupDate:null, backupDismissedDate:null},
-  // Inactivity nudges — shared/family-wide like backupSettings, so a dismissal
-  // on one device holds for the day regardless of which device checks next.
-  practiceReminders: {perChild:{}, combinedDismissedDate:null}
-};
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
-
-// Grades a numeric-answer question with some tolerance, instead of one rigid
-// string comparison. Returns 'correct' (confident auto-match — including when
-// the answer key itself lists multiple accepted values like "103.3 or 103.4"
-// and the child matched one exactly), 'review' (looks right but differs in a
-// way that's genuinely ambiguous — eg units included/omitted, or a small
-// rounding difference — so a parent should have the final say), or
-// 'incorrect' (no reasonable match at all).
-function normalizeAnswerToken(s){
-  return String(s??'').trim().toLowerCase()
-    .replace(/\s+/g,'')
-    .replace(/[$,]/g,'')
-    .replace(/(kilometres|kilometers|centimetres|centimeters|millimetres|millimeters|kilograms|milligrams|degrees|minutes|seconds|hours|km|cm|mm|kg|mg|ml|hrs|hr|min|mins|sec|secs|deg|°|%|m|g|l|s)$/,'');
-}
-function gradeNumericAnswer(given, correctAnswer){
-  const g = String(given??'').trim();
-  const c = String(correctAnswer??'').trim();
-  if(!g) return 'incorrect';
-  if(g===c) return 'correct';
-  // Answer key may list more than one accepted value: "103.3 or 103.4", "12/13", "5, 6"
-  const alts = c.split(/\s+or\s+|\/|,/i).map(x=>x.trim()).filter(Boolean);
-  if(alts.length>1 && alts.some(alt=>alt.toLowerCase()===g.toLowerCase())) return 'correct';
-  const gn = normalizeAnswerToken(g);
-  const altsToCheck = alts.length>1 ? alts : [c];
-  const altsNorm = altsToCheck.map(normalizeAnswerToken);
-  if(altsNorm.includes(gn)) return 'review'; // matches once units/case/whitespace stripped — flag, don't auto-accept
-  const gNum = parseFloat(gn);
-  for(const an of altsNorm){
-    const cNum = parseFloat(an);
-    if(!isNaN(gNum) && !isNaN(cNum)){
-      const tol = Math.max(Math.abs(cNum)*0.01, 0.05); // ~1% or a small absolute margin, whichever is bigger
-      if(Math.abs(gNum-cNum) <= tol) return 'review';
-    }
-  }
-  return 'incorrect';
-}
-
-function getRememberedChild(){
-  try{ return localStorage.getItem('ph_current_child'); } catch(e){ return null; }
-}
-function setRememberedChild(id){
-  try{ localStorage.setItem('ph_current_child', id); } catch(e){}
-}
-
-function initListeners(){
-  db.collection('children').onSnapshot(snap=>{
-    state.children = snap.docs.map(d=>({id:d.id, ...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-    if(!state.currentChild){
-      const remembered = getRememberedChild();
-      if(remembered && state.children.some(c=>c.id===remembered)){
-        state.currentChild = remembered;
-      } else if(state.children.length===1){
-        // only one child exists at all — safe to auto-select, nothing to confuse it with
-        state.currentChild = state.children[0].id;
-        setRememberedChild(state.children[0].id);
-      }
-      // otherwise: leave unselected on purpose, so this device is forced to explicitly
-      // pick a name once, rather than silently defaulting to the wrong child
-    }
-    markLoaded('children');
-    render();
-  }, err=>console.error('children listener error', err));
-
-  db.collection('qbank').onSnapshot(snap=>{
-    state.qbank = snap.docs.map(d=>({id:d.id, ...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-    markLoaded('qbank');
-    render();
-  }, err=>console.error('qbank listener error', err));
-
-  db.collection('tests').onSnapshot(snap=>{
-    state.tests = snap.docs.map(d=>({id:d.id, ...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-    markLoaded('tests');
-    render();
-  }, err=>console.error('tests listener error', err));
-
-  db.collection('reference').onSnapshot(snap=>{
-    state.reference = snap.docs.map(d=>({id:d.id, ...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-    markLoaded('reference');
-    render();
-  }, err=>console.error('reference listener error', err));
-
-  db.collection('results').onSnapshot(snap=>{
-    const grouped={};
-    state.children.forEach(c=>{ grouped[c.id]=[]; });
-    snap.docs.forEach(d=>{
-      const r={id:d.id, ...d.data()};
-      if(!grouped[r.childId]) grouped[r.childId]=[];
-      grouped[r.childId].push(r);
-    });
-    state.results = grouped;
-    markLoaded('results');
-    render();
-  }, err=>console.error('results listener error', err));
-
-  db.collection('meta').doc('backupSettings').onSnapshot(doc=>{
-    const defaults = {mode:'monthly', dayOfMonth:1, intervalDays:14, lastBackupDate:null, backupDismissedDate:null};
-    state.backupSettings = doc.exists ? Object.assign({}, defaults, doc.data()) : defaults;
-    markLoaded('backupSettings');
-    render();
-  }, err=>{ console.error('backupSettings listener error', err); markLoaded('backupSettings'); render(); });
-
-  db.collection('meta').doc('practiceReminders').onSnapshot(doc=>{
-    const defaults = {perChild:{}, combinedDismissedDate:null};
-    state.practiceReminders = doc.exists ? Object.assign({}, defaults, doc.data()) : defaults;
-    render();
-  }, err=>console.error('practiceReminders listener error', err));
-}
-
 function el(html){ const d=document.createElement('div'); d.innerHTML=html.trim(); return d.firstElementChild; }
-function esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function formatDate(ts){
   if(!ts) return '';
   return new Date(ts).toLocaleDateString(undefined, {day:'numeric', month:'short'});
@@ -410,9 +304,6 @@ function renderSubjectFilter(){
   return bar;
 }
 
-function setTab(t){ state.tab=t; state.activeAttempt=null; setRememberedTab(t); render(); }
-
-// ---------- CHILD MANAGEMENT ----------
 function buildAddChildControl(style){
   if(!state.addingChild){
     const trigger = el(style==='chip'
@@ -432,8 +323,6 @@ function buildAddChildControl(style){
     const name=input.value.trim();
     if(!name){ input.focus(); input.style.borderColor='var(--bad)'; return; }
     const id=uid();
-    state.currentChild=id;
-    setRememberedChild(id);
     state.addingChild=false;
     render();
     await db.collection('children').doc(id).set({name, createdAt:Date.now()});
@@ -445,6 +334,7 @@ function buildAddChildControl(style){
 }
 
 // ---------- BACKUP REMINDER ----------
+
 function todayISODate(){ return new Date().toISOString().slice(0,10); } // 'YYYY-MM-DD', local download-day granularity is fine here
 function isSameMonth(a,b){ return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth(); }
 
@@ -484,18 +374,20 @@ function markBackupDone(){
   saveBackupSettings({lastBackupDate: todayISODate()});
 }
 function exportFullBackupJson(){
-  const allResults = [];
-  Object.keys(state.results||{}).forEach(childId=>{
-    (state.results[childId]||[]).forEach(r=>allResults.push(r));
-  });
   const payload = {
+    version: 2,
     exportedAt: new Date().toISOString(),
     children: state.children,
-    questions: state.qbank,
-    tests: state.tests,
-    reference: state.reference,
-    results: allResults
+    subjects: state.subjects,
+    pquestions: state.pq,          // images live inside each question doc, so they are in the backup
+    ptests: state.ptests,
+    completions: state.done,
+    testRuns: state.runs,
+    reference: state.reference
   };
+  if(!state.appMeta.legacyCleared && (state.lq.length || state.lt.length || state.lr.length)){
+    payload.legacy = {questions: state.lq, tests: state.lt, results: state.lr};
+  }
   // application/octet-stream (not application/json) — iOS Safari has no native
   // viewer for JSON, so a JSON-typed blob silently does nothing when "downloaded"
   // via a programmatic click instead of prompting a save. Marking it as a generic
@@ -514,6 +406,8 @@ function exportFullBackupJson(){
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   }, 2000);
+  state.backupDownloaded = true;     // unlocks the one-time "Clear old data" button
+  setTimeout(()=>scheduleRender(), 400);
 }
 // Fires every existing export/backup format at once (currently: full JSON backup
 // + the Reference PDF), staggered by a few hundred ms so mobile Safari/Chrome
@@ -554,240 +448,6 @@ function renderBackupBanner(){
 }
 
 // ---------- PRACTICE INACTIVITY REMINDERS ----------
-const INACTIVITY_MS = 24*60*60*1000; // "more than one day" since last attempt
-function lastActivityMs(childId){
-  const results = state.results[childId]||[];
-  if(!results.length) return null;
-  return Math.max(...results.map(r=>r.date||0));
-}
-function daysSinceLastActivity(childId){
-  const last = lastActivityMs(childId);
-  return last ? Math.floor((Date.now()-last)/86400000) : null;
-}
-function isChildInactive(childId){
-  const last = lastActivityMs(childId);
-  if(last===null) return true; // never practiced at all
-  return (Date.now()-last) > INACTIVITY_MS;
-}
-function savePracticeReminders(patch){
-  return db.collection('meta').doc('practiceReminders').set(patch, {merge:true}).catch(err=>console.error('Failed to save practice reminders', err));
-}
-function inactivityLine(childId){
-  const days = daysSinceLastActivity(childId);
-  if(days===null) return `hasn't practiced yet`;
-  if(days===1) return `hasn't practiced in 1 day`;
-  return `hasn't practiced in ${days} days`;
-}
-
-// Shown regardless of which child (if any) is selected — a parent-facing
-// heads-up that at least one child has gone quiet, so it belongs at the root
-// level like the backup banner, not tucked inside a per-child tab.
-function renderInactivityBannerCombined(){
-  if(state.children.length<2) return null; // the personal banner alone covers a single-child setup
-  const inactive = state.children.filter(c=>isChildInactive(c.id));
-  if(!inactive.length) return null;
-  if(state.practiceReminders.combinedDismissedDate===todayISODate()) return null;
-  const lines = state.children.map(c=>{
-    const inact = isChildInactive(c.id);
-    return `<span style="color:${childColor(c.id)};font-weight:600;">${esc(c.name)}</span> ${inact? inactivityLine(c.id) : 'is up to date'}`;
-  }).join(' &middot; ');
-  const banner = el(`<div class="card" style="border-left:5px solid var(--science);background:var(--science-bg);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 18px;margin-bottom:20px;">
-    <div style="flex:1;min-width:220px;">
-      <div style="font-family:var(--font-mono);font-size:0.7rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--science);margin-bottom:4px;">👀 Practice check-in</div>
-      <div style="font-size:0.9rem;">${lines}</div>
-    </div>
-    <button class="btn secondary" id="inactivity-combined-dismiss">Not now</button>
-  </div>`);
-  banner.querySelector('#inactivity-combined-dismiss').addEventListener('click', ()=>{
-    savePracticeReminders({combinedDismissedDate: todayISODate()});
-  });
-  return banner;
-}
-
-// Shown to whichever child has just selected themselves — personal, so it
-// only fires on the Practice tab once a specific child is picked.
-function renderInactivityBannerPersonal(){
-  if(!state.currentChild) return null;
-  const c = state.children.find(x=>x.id===state.currentChild);
-  if(!c || !isChildInactive(c.id)) return null;
-  const dismissedDate = (state.practiceReminders.perChild||{})[c.id];
-  if(dismissedDate===todayISODate()) return null;
-  const banner = el(`<div class="card" style="border-left:5px solid ${childColor(c.id)};background:${childColorBg(c.id)};display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 18px;margin-bottom:20px;">
-    <div style="flex:1;min-width:220px;">
-      <div style="font-family:var(--font-mono);font-size:0.7rem;text-transform:uppercase;letter-spacing:0.04em;color:${childColor(c.id)};margin-bottom:4px;">👋 Hey ${esc(c.name)}</div>
-      <div style="font-size:0.9rem;">You ${inactivityLine(c.id)} — ready to jump back in?</div>
-    </div>
-    <button class="btn secondary" id="inactivity-personal-dismiss">Not now</button>
-  </div>`);
-  banner.querySelector('#inactivity-personal-dismiss').addEventListener('click', ()=>{
-    const perChild = Object.assign({}, state.practiceReminders.perChild||{}, {[c.id]: todayISODate()});
-    savePracticeReminders({perChild});
-  });
-  return banner;
-}
-
-// ---------- QUESTION BANK ----------
-function blankQForm(){
-  return {subject:'Maths', topic:'', difficulty:'Extension', type:'mcq',
-    prompt:'', options:['','','',''], correctIndex:0, correctAnswer:'', solution:'',
-    timeMinutes:2, marks:1, editId:null, createdAt:null, diagramSvg:'', imageUrl:''};
-}
-let qForm = blankQForm();
-
-function startEditQuestion(q){
-  qForm = {
-    subject:q.subject, topic:q.topic||'', difficulty:q.difficulty, type:q.type,
-    prompt:q.prompt, options: q.options? [...q.options,'','','',''].slice(0,4) : ['','','',''],
-    correctIndex: q.correctIndex??0, correctAnswer:q.correctAnswer||'', solution:q.solution||'',
-    timeMinutes:q.timeMinutes||2, marks:q.marks||1,
-    editId:q.id, createdAt:q.createdAt||Date.now(), diagramSvg:q.diagramSvg||'', imageUrl:q.imageUrl||''
-  };
-  state.qFormError='';
-  collapsedSections['results-addq']=false;
-  render();
-  const formEl=document.getElementById('qf-prompt');
-  if(formEl) formEl.scrollIntoView({behavior:'smooth', block:'center'});
-}
-function cancelEditQuestion(){ qForm=blankQForm(); state.qFormError=''; render(); }
-
-function renderQForm(){
-  const editing = !!qForm.editId;
-  return `
-  <div class="card" style="${editing?'border-left:5px solid var(--english);':''}">
-    ${editing?`<div class="mini" style="margin-bottom:10px;color:var(--english);font-weight:600;">EDITING EXISTING QUESTION</div>`:''}
-    <label class="field">Subject</label>
-    <div class="row">
-      <select id="qf-subject">${SUBJECTS.map(s=>`<option ${qForm.subject===s?'selected':''}>${s}</option>`).join('')}</select>
-      <select id="qf-difficulty">${DIFFS.map(d=>`<option ${qForm.difficulty===d?'selected':''}>${d}</option>`).join('')}</select>
-      <select id="qf-type">
-        <option value="mcq" ${qForm.type==='mcq'?'selected':''}>Multiple choice</option>
-        <option value="numeric" ${qForm.type==='numeric'?'selected':''}>Numeric answer</option>
-        <option value="short" ${qForm.type==='short'?'selected':''}>Written / extended response</option>
-      </select>
-    </div>
-    <label class="field">Topic (e.g. "Quadratics", "Persuasive writing")</label>
-    <input type="text" id="qf-topic" value="${esc(qForm.topic)}">
-    <div class="row">
-      <div>
-        <label class="field">Expected time (minutes)</label>
-        <input type="number" id="qf-time" value="${qForm.timeMinutes}" min="0.5" step="0.5">
-      </div>
-      <div>
-        <label class="field">Marks</label>
-        <input type="number" id="qf-marks" value="${qForm.marks}" min="1" step="1">
-      </div>
-    </div>
-    <label class="field">Question prompt</label>
-    <textarea id="qf-prompt">${esc(qForm.prompt)}</textarea>
-    <div id="qf-type-fields"></div>
-    <label class="field">Full worked solution / marking guide (shown after the child answers)</label>
-    <textarea id="qf-solution">${esc(qForm.solution)}</textarea>
-    <div style="margin-top:14px;display:flex;align-items:center;gap:12px;">
-      <button class="btn" id="qf-save">${editing?'Save changes':'Add question to bank'}</button>
-      ${editing?`<button class="btn secondary" id="qf-cancel" type="button">Cancel</button>`:''}
-      ${state.qFormError?`<span class="mini" style="color:var(--bad);">${esc(state.qFormError)}</span>`:''}
-    </div>
-  </div>`;
-}
-
-function renderQTypeFields(container){
-  container.innerHTML='';
-  if(qForm.type==='mcq'){
-    const wrap=el(`<div></div>`);
-    qForm.options.forEach((opt,i)=>{
-      const row=el(`<div class="row" style="align-items:center;">
-        <input type="text" data-i="${i}" class="qf-opt" placeholder="Option ${String.fromCharCode(65+i)}" value="${esc(opt)}">
-        <label style="flex:0 0 auto;display:flex;align-items:center;gap:5px;font-size:0.82rem;">
-          <input type="radio" name="qf-correct" data-i="${i}" ${qForm.correctIndex===i?'checked':''}> correct
-        </label>
-      </div>`);
-      wrap.appendChild(row);
-    });
-    container.appendChild(wrap);
-    container.querySelectorAll('.qf-opt').forEach(inp=>{
-      inp.addEventListener('input', e=>{ qForm.options[+e.target.dataset.i]=e.target.value; });
-    });
-    container.querySelectorAll('input[name=qf-correct]').forEach(r=>{
-      r.addEventListener('change', e=>{ qForm.correctIndex=+e.target.dataset.i; });
-    });
-  } else if(qForm.type==='numeric'){
-    const row=el(`<div><label class="field">Correct numeric answer</label>
-      <input type="text" id="qf-numeric" value="${esc(qForm.correctAnswer)}" placeholder="e.g. 42 or 3.14"></div>`);
-    container.appendChild(row);
-    row.querySelector('#qf-numeric').addEventListener('input', e=>{ qForm.correctAnswer=e.target.value; });
-  } else {
-    container.appendChild(el(`<div class="mini" style="margin-top:8px;">Written responses are self-marked by the student against your marking guide below — no "correct answer" field needed.</div>`));
-  }
-}
-
-async function saveQuestion(){
-  qForm.subject=document.getElementById('qf-subject').value;
-  qForm.difficulty=document.getElementById('qf-difficulty').value;
-  qForm.type=document.getElementById('qf-type').value;
-  qForm.topic=document.getElementById('qf-topic').value;
-  qForm.prompt=document.getElementById('qf-prompt').value;
-  qForm.solution=document.getElementById('qf-solution').value;
-  qForm.timeMinutes=+document.getElementById('qf-time').value || 2;
-  qForm.marks=+document.getElementById('qf-marks').value || 1;
-  state.qFormError='';
-  if(!qForm.prompt.trim()){ state.qFormError='Add a question prompt first.'; render(); return; }
-  const isEdit = !!qForm.editId;
-  const q={id: isEdit? qForm.editId : uid(), subject:qForm.subject, difficulty:qForm.difficulty, type:qForm.type,
-    topic:qForm.topic, prompt:qForm.prompt, solution:qForm.solution, createdAt: isEdit? qForm.createdAt : Date.now(),
-    timeMinutes:qForm.timeMinutes, marks:qForm.marks};
-  if(qForm.diagramSvg) q.diagramSvg=qForm.diagramSvg;
-  if(qForm.imageUrl) q.imageUrl=qForm.imageUrl;
-  if(qForm.type==='mcq'){
-    if(qForm.options.some(o=>!o.trim())){ state.qFormError='Fill in all 4 options.'; render(); return; }
-    q.options=[...qForm.options]; q.correctIndex=qForm.correctIndex;
-  } else if(qForm.type==='numeric'){
-    if(!qForm.correctAnswer.trim()){ state.qFormError='Add the correct numeric answer.'; render(); return; }
-    q.correctAnswer=qForm.correctAnswer.trim();
-  }
-  qForm=blankQForm();
-  render();
-  await db.collection('qbank').doc(q.id).set(q);
-}
-
-async function bulkImport(){
-  state.bulkMsg='';
-  let items;
-  try{ items = JSON.parse(state.bulkText); }
-  catch(e){ state.bulkMsg='Could not read that — check it\'s valid JSON (starts with [ and ends with ]).'; render(); return; }
-  if(!Array.isArray(items) || items.length===0){ state.bulkMsg='Expected a list of questions in [ ] brackets.'; render(); return; }
-  const normalize = p => (p||'').trim().toLowerCase().replace(/\s+/g,' ');
-  const existingSigs = new Set(state.qbank.map(q => q.subject+'|'+normalize(q.prompt)));
-  let added=0, skipped=0, duplicates=0;
-  for(const raw of items){
-    if(!raw || !SUBJECTS.includes(raw.subject) || !raw.prompt || !raw.type){ skipped++; continue; }
-    const sig = raw.subject+'|'+normalize(raw.prompt);
-    if(existingSigs.has(sig)){ duplicates++; continue; }
-    const q={id:uid(), subject:raw.subject, difficulty:DIFFS.includes(raw.difficulty)?raw.difficulty:'Extension',
-      type:raw.type, topic:raw.topic||'', prompt:raw.prompt, solution:raw.solution||'', createdAt:Date.now()+added,
-      timeMinutes: (typeof raw.timeMinutes==='number' && raw.timeMinutes>0) ? raw.timeMinutes : 2,
-      marks: (typeof raw.marks==='number' && raw.marks>0) ? raw.marks : 1};
-    if(raw.diagramSvg) q.diagramSvg = raw.diagramSvg;
-    if(raw.imageUrl) q.imageUrl = raw.imageUrl;
-    if(raw.type==='mcq'){
-      if(!Array.isArray(raw.options) || raw.options.length<2 || typeof raw.correctIndex!=='number'){ skipped++; continue; }
-      q.options=raw.options; q.correctIndex=raw.correctIndex;
-    } else if(raw.type==='numeric'){
-      if(raw.correctAnswer===undefined || raw.correctAnswer===null || raw.correctAnswer===''){ skipped++; continue; }
-      q.correctAnswer=String(raw.correctAnswer);
-    } else if(raw.type!=='short'){ skipped++; continue; }
-    await db.collection('qbank').doc(q.id).set(q);
-    existingSigs.add(sig);
-    added++;
-  }
-  state.bulkText='';
-  const notes=[];
-  if(duplicates) notes.push(`${duplicates} duplicate${duplicates===1?'':'s'} skipped`);
-  if(skipped) notes.push(`${skipped} invalid item${skipped===1?'':'s'} skipped`);
-  state.bulkMsg = added>0
-    ? `Added ${added} question${added===1?'':'s'}${notes.length?` (${notes.join(', ')})`:''}.`
-    : `Nothing was added${notes.length?` — ${notes.join(', ')}`:''}.`;
-  render();
-}
 
 // ---------- REFERENCE / CHEAT SHEET NOTES ----------
 function blankRefForm(){
@@ -871,700 +531,9 @@ async function clearAllReferenceNotes(){
   }
 }
 
-async function performDeleteQuestion(id){
-  await db.collection('qbank').doc(id).delete();
-  const affected = state.tests.filter(t=>t.questionIds.includes(id));
-  for(const t of affected){
-    await db.collection('tests').doc(t.id).update({questionIds: t.questionIds.filter(qid=>qid!==id)});
-  }
-}
-async function deleteQuestion(id){
-  if(!(state.pendingDelete && state.pendingDelete.type==='question' && state.pendingDelete.id===id)){
-    state.pendingDelete={type:'question', id};
-    render();
-    return;
-  }
-  state.pendingDelete=null;
-  render();
-  await performDeleteQuestion(id);
-}
 
-// ---------- TEST BUILDER ----------
-let testForm={title:'', subject:'Maths', timeLimitMins:30, questionIds:new Set(), timeLimitTouched:false};
-
-function sumMinutes(ids){
-  return state.qbank.filter(q=>ids.has(q.id)).reduce((s,q)=>s+(q.timeMinutes||2),0);
-}
-function sumMarks(ids){
-  return state.qbank.filter(q=>ids.has(q.id)).reduce((s,q)=>s+(q.marks||1),0);
-}
-// A question lives in exactly one place: standalone practice, or inside a test —
-// never both. Once a question is added to any test, it's pulled out of the
-// standalone pool (Practice "to do", stock counts, and the picker for building
-// another test) so it can't be double-assigned or double-counted.
-function questionIdsUsedInTests(){
-  const set=new Set();
-  state.tests.forEach(t=>(t.questionIds||[]).forEach(id=>set.add(id)));
-  return set;
-}
-function testTitleForQuestion(qId){
-  const t = state.tests.find(t=>(t.questionIds||[]).includes(qId));
-  return t ? t.title : null;
-}
-// Who (if anyone) already answered this question as a standalone practice
-// question — used to warn before folding it into a test, since the test will
-// need a fresh attempt regardless of this history.
-function standaloneAttemptersForQuestion(qId){
-  return state.children.filter(c=>(state.results[c.id]||[]).some(r=>r.type==='question' && r.refId===qId));
-}
-
-function renderTestForm(){
-  const usedIds = questionIdsUsedInTests();
-  const pool=state.qbank.filter(q=>q.subject===testForm.subject && !usedIds.has(q.id));
-  const suggested=Math.ceil(sumMinutes(testForm.questionIds));
-  const totalMarks=sumMarks(testForm.questionIds);
-  return `
-  <div class="card">
-    <label class="field">Test title</label>
-    <input type="text" id="tf-title" value="${esc(testForm.title)}" placeholder="e.g. Algebra extension paper 1">
-    <div class="row">
-      <div>
-        <label class="field">Subject</label>
-        <select id="tf-subject">${SUBJECTS.map(s=>`<option ${testForm.subject===s?'selected':''}>${s}</option>`).join('')}</select>
-      </div>
-      <div>
-        <label class="field">Time limit (minutes)</label>
-        <input type="number" id="tf-time" value="${testForm.timeLimitMins}" min="5">
-      </div>
-    </div>
-    <div class="mini" style="margin:-6px 0 10px;">${testForm.questionIds.size? `Selected questions add up to ${suggested} min · ${totalMarks} mark${totalMarks===1?'':'s'} total.${testForm.timeLimitTouched?' (you\'ve set a custom time limit)':' Time limit auto-set from this — edit the box above to override.'}`:'Select questions below to auto-calculate a suggested time.'}</div>
-    <label class="field">Select questions from the ${testForm.subject} bank (${pool.length} available — questions already in another test aren't shown here)</label>
-    <div class="checkbox-list" id="tf-list">
-      ${pool.length? pool.map(q=>{
-        const attempters = standaloneAttemptersForQuestion(q.id);
-        const warn = attempters.length ? `<span class="tag" style="background:var(--mid-bg);color:var(--mid-text);">⚠ already answered by ${attempters.map(c=>esc(shortName(c.name))).join(' & ')}</span>` : '';
-        return `
-        <div class="checkbox-item">
-          <input type="checkbox" data-id="${q.id}" class="tf-check" ${testForm.questionIds.has(q.id)?'checked':''}>
-          <div><span class="tag diff">${q.difficulty}</span><span class="mini">${q.timeMinutes||2} min · ${q.marks||1} mk</span> — ${esc(q.topic)||'(no topic)'} — ${esc(q.prompt.slice(0,60))}${q.prompt.length>60?'…':''}${warn?`<div style="margin-top:3px;">${warn}</div>`:''}</div>
-        </div>`;
-      }).join('') : '<div class="mini">No available questions in this subject — add more to the bank, or they\'re all already used in other tests.</div>'}
-    </div>
-    <div style="margin-top:14px;display:flex;align-items:center;gap:12px;">
-      <button class="btn" id="tf-save">Create test</button>
-      ${state.tfFormError?`<span class="mini" style="color:var(--bad);">${esc(state.tfFormError)}</span>`:''}
-    </div>
-  </div>`;
-}
-
-async function saveTest(){
-  testForm.title=document.getElementById('tf-title').value.trim();
-  testForm.timeLimitMins=+document.getElementById('tf-time').value || 30;
-  state.tfFormError='';
-  if(!testForm.title){ state.tfFormError='Give the test a title.'; render(); return; }
-  if(testForm.questionIds.size===0){ state.tfFormError='Select at least one question.'; render(); return; }
-  const flagged = [...testForm.questionIds].map(qId=>{
-    const q = state.qbank.find(x=>x.id===qId);
-    const attempters = standaloneAttemptersForQuestion(qId);
-    return attempters.length ? {q, attempters} : null;
-  }).filter(Boolean);
-  if(flagged.length){
-    const lines = flagged.map(f=>`• "${(f.q?.prompt||'').slice(0,50)}${(f.q?.prompt||'').length>50?'…':''}" — already answered by ${f.attempters.map(c=>c.name).join(' & ')}`).join('\n');
-    const proceed = confirm(`${flagged.length} of your selected question${flagged.length===1?'':'s'} ${flagged.length===1?'has':'have'} already been answered standalone:\n\n${lines}\n\nThe test will still need a fresh attempt regardless — this old answer won't carry over. Continue creating the test with ${flagged.length===1?'it':'them'} included?`);
-    if(!proceed) return;
-  }
-  const t={id:uid(), title:testForm.title, subject:testForm.subject,
-    timeLimitMins:testForm.timeLimitMins, questionIds:[...testForm.questionIds], createdAt:Date.now()};
-  testForm={title:'', subject:'Maths', timeLimitMins:30, questionIds:new Set(), timeLimitTouched:false};
-  render();
-  await db.collection('tests').doc(t.id).set(t);
-}
-
-async function deleteTest(id){
-  if(!(state.pendingDelete && state.pendingDelete.type==='test' && state.pendingDelete.id===id)){
-    state.pendingDelete={type:'test', id};
-    render();
-    return;
-  }
-  state.pendingDelete=null;
-  render();
-  await db.collection('tests').doc(id).delete();
-}
-
-// ---------- MANAGE TAB ----------
-function renderManage(){
-  const app=document.getElementById('app');
-  const wrap=el(`<div></div>`);
-
-  // Collects every collapsible section key actually rendered below, so one
-  // control at the top can open/close the whole tab — including the forms,
-  // which is what was forcing a long scroll to reach things like bulk import.
-  const manageKeys=[];
-  wrap.appendChild(expandCollapseBar(()=>manageKeys));
-
-  manageKeys.push('manage-backup');
-  wrap.appendChild(sectionHeader('manage-backup', 'Backup & restore'));
-  if(!collapsedSections['manage-backup']){
-  const restoreCard=el(`<div class="card" style="padding:14px 16px;margin-bottom:20px;">
-    <div class="mini" style="font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Restore from backup</div>
-    <div class="mini" style="margin-bottom:10px;">Loads a JSON backup file (downloaded via "Download both now" in Backup reminders below) and writes everything in it back in. This only adds/overwrites items found in the file — it never deletes anything currently here, so it's safe to use even if today's data is fine.</div>
-    <input type="file" id="restore-file-input" accept="application/json" style="display:none;">
-    <button class="btn secondary" id="restore-pick-btn">Choose backup file…</button>
-    <span class="mini" id="restore-status" style="margin-left:10px;"></span>
-  </div>`);
-  const restoreStatus = restoreCard.querySelector('#restore-status');
-  restoreCard.querySelector('#restore-pick-btn').addEventListener('click', ()=>restoreCard.querySelector('#restore-file-input').click());
-  restoreCard.querySelector('#restore-file-input').addEventListener('change', async (e)=>{
-    const file = e.target.files[0];
-    if(!file) return;
-    try{
-      const text = await file.text();
-      const data = JSON.parse(text);
-      const counts = {children:0, questions:0, tests:0, reference:0, results:0};
-      const summary = [
-        data.children?.length ? `${data.children.length} children` : null,
-        data.questions?.length ? `${data.questions.length} questions` : null,
-        data.tests?.length ? `${data.tests.length} tests` : null,
-        data.reference?.length ? `${data.reference.length} reference notes` : null,
-        data.results?.length ? `${data.results.length} results` : null,
-      ].filter(Boolean).join(', ');
-      if(!summary){ restoreStatus.textContent='That file has no recognisable backup data.'; restoreStatus.style.color='var(--bad)'; return; }
-      if(!confirm(`Restore ${summary}?\n\nThis adds/overwrites those items — it won't delete anything currently here.`)) return;
-      restoreStatus.textContent='Restoring…'; restoreStatus.style.color='var(--ink-soft)';
-      for(const c of (data.children||[])){ const {id,...rest}=c; await db.collection('children').doc(id).set(rest); counts.children++; }
-      for(const q of (data.questions||[])){ await db.collection('qbank').doc(q.id).set(q); counts.questions++; }
-      for(const t of (data.tests||[])){ await db.collection('tests').doc(t.id).set(t); counts.tests++; }
-      for(const n of (data.reference||[])){ await db.collection('reference').doc(n.id).set(n); counts.reference++; }
-      for(const r of (data.results||[])){ const {id,...rest}=r; await db.collection('results').doc(id).set(rest); counts.results++; }
-      restoreStatus.textContent=`Restored: ${counts.children} children, ${counts.questions} questions, ${counts.tests} tests, ${counts.reference} notes, ${counts.results} results.`;
-      restoreStatus.style.color='var(--good)';
-    }catch(err){
-      console.error('Restore failed', err);
-      restoreStatus.textContent='Could not read that file — is it a Practice Hub backup JSON?';
-      restoreStatus.style.color='var(--bad)';
-    }
-    e.target.value='';
-  });
-  wrap.appendChild(restoreCard);
-  }
-
-  manageKeys.push('manage-backupreminders');
-  wrap.appendChild(sectionHeader('manage-backupreminders', 'Backup reminders'));
-  if(!collapsedSections['manage-backupreminders']){
-  const bs = state.backupSettings || {mode:'monthly', dayOfMonth:1, intervalDays:14, lastBackupDate:null, backupDismissedDate:null};
-  const remCard=el(`<div class="card" style="padding:14px 16px;margin-bottom:20px;">
-    <div class="mini" style="margin-bottom:12px;">
-      ${bs.lastBackupDate ? `Last backup downloaded: <strong style="color:var(--ink);">${formatDate(new Date(bs.lastBackupDate+'T00:00:00').getTime())}</strong>.` : `No backup recorded yet.`}
-      A dismissible reminder banner appears at the top of the app when it's time. Either way, the "Download both now" button below grabs the full JSON backup — the real one, with children, questions, tests, notes, and every result — plus the reference PDF, together.
-    </div>
-    <label class="field">Remind me</label>
-    <div class="row" id="backup-mode-row" style="margin-bottom:12px;"></div>
-    <div id="backup-mode-detail"></div>
-  </div>`);
-  const modeRow = remCard.querySelector('#backup-mode-row');
-  modeRow.style.display='flex'; modeRow.style.gap='8px';
-  const modeDetail = remCard.querySelector('#backup-mode-detail');
-  [['monthly','Monthly'],['days','Every few days']].forEach(([id,label])=>{
-    const chip=el(`<div class="chip ${bs.mode===id?'active':''}" style="flex:0 0 auto;">${label}</div>`);
-    chip.addEventListener('click', ()=>{ if(bs.mode!==id) saveBackupSettings({mode:id}); });
-    modeRow.appendChild(chip);
-  });
-  if(bs.mode==='days'){
-    const daysWrap=el(`<div style="max-width:220px;">
-      <label class="field">Days since last backup</label>
-      <input type="number" min="1" max="365" id="backup-interval-input" value="${bs.intervalDays||14}">
-    </div>`);
-    daysWrap.querySelector('#backup-interval-input').addEventListener('change', (e)=>{
-      const v=Math.max(1, Math.min(365, parseInt(e.target.value,10)||14));
-      e.target.value=v;
-      saveBackupSettings({intervalDays:v});
-    });
-    modeDetail.appendChild(daysWrap);
-  } else {
-    const domWrap=el(`<div style="max-width:220px;">
-      <label class="field">Day of month</label>
-      <select id="backup-dom-input"></select>
-    </div>`);
-    const select=domWrap.querySelector('#backup-dom-input');
-    for(let d=1; d<=31; d++){
-      const opt=document.createElement('option');
-      opt.value=d; opt.textContent=d;
-      if((bs.dayOfMonth||1)===d) opt.selected=true;
-      select.appendChild(opt);
-    }
-    select.addEventListener('change', ()=>saveBackupSettings({dayOfMonth:parseInt(select.value,10)}));
-    modeDetail.appendChild(domWrap);
-  }
-  const manualBtn=el(`<button class="btn secondary" style="margin-top:14px;">Download both now</button>`);
-  manualBtn.addEventListener('click', (e)=>{
-    e.target.disabled=true; e.target.textContent='Downloading…';
-    triggerAllBackups();
-    setTimeout(()=>{ e.target.disabled=false; e.target.textContent='Download both now'; }, 1500);
-  });
-  remCard.appendChild(manualBtn);
-  wrap.appendChild(remCard);
-  }
-
-  manageKeys.push('manage-children');
-  wrap.appendChild(sectionHeader('manage-children', `Children (${state.children.length})`));
-  if(!collapsedSections['manage-children']){
-  const kids=el(`<div class="row" style="margin-bottom:20px;"></div>`);
-  state.children.forEach(c=>{
-    kids.appendChild(el(`<div class="card" style="flex:0 0 auto;padding:10px 16px;">${esc(c.name)}</div>`));
-  });
-  kids.appendChild(buildAddChildControl('card'));
-  wrap.appendChild(kids);
-  }
-
-  // ---- Reference / cheat sheet notes ----
-  manageKeys.push('manage-refnotes');
-  wrap.appendChild(sectionHeader('manage-refnotes', 'Reference & cheat sheet notes'));
-  const refEditing = !!refForm.editId;
-  if(!collapsedSections['manage-refnotes'] || refEditing){
-  manageKeys.push('manage-addnote');
-  wrap.appendChild(sectionHeader('manage-addnote', refEditing ? 'Editing existing note' : 'Add a reference note'));
-  if(!collapsedSections['manage-addnote'] || refEditing){
-  const refCard=el(`<div class="card" style="${refEditing?'border-left:5px solid var(--english);':''}">
-    ${refEditing?`<div class="mini" style="margin-bottom:10px;color:var(--english);font-weight:600;">EDITING EXISTING NOTE</div>`:''}
-    <div class="row">
-      <select id="rf-subject">${SUBJECTS.map(s=>`<option ${refForm.subject===s?'selected':''}>${s}</option>`).join('')}</select>
-      <input type="text" id="rf-topic" placeholder="Topic (e.g. Indices)" value="${esc(refForm.topic)}">
-    </div>
-    <label class="field">Title (e.g. "Law of exponents: multiplying powers")</label>
-    <input type="text" id="rf-title" value="${esc(refForm.title)}">
-    <label class="field">Content (the formula, trick, or technique — write it out fully)</label>
-    <textarea id="rf-content" style="min-height:100px;">${esc(refForm.content)}</textarea>
-    <label class="field">Tags (optional, comma-separated, helps search)</label>
-    <input type="text" id="rf-tags" value="${esc(refForm.tags)}" placeholder="e.g. powers, exponent rules">
-    <label class="field">Diagram (optional — paste SVG code if Claude gave you one)</label>
-    <textarea id="rf-diagram" style="min-height:60px;font-family:var(--font-mono);font-size:0.78rem;" placeholder="<svg ...>...</svg>">${esc(refForm.diagramSvg)}</textarea>
-    <div style="margin-top:14px;display:flex;align-items:center;gap:12px;">
-      <button class="btn" id="rf-save">${refEditing?'Save changes':'Add note'}</button>
-      ${refEditing?`<button class="btn secondary" id="rf-cancel">Cancel</button>`:''}
-      ${state.refFormError?`<span class="mini" style="color:var(--bad);">${esc(state.refFormError)}</span>`:''}
-    </div>
-  </div>`);
-  refCard.querySelector('#rf-subject').addEventListener('change', e=>{ refForm.subject=e.target.value; });
-  refCard.querySelector('#rf-topic').addEventListener('input', e=>{ refForm.topic=e.target.value; });
-  refCard.querySelector('#rf-title').addEventListener('input', e=>{ refForm.title=e.target.value; });
-  refCard.querySelector('#rf-content').addEventListener('input', e=>{ refForm.content=e.target.value; });
-  refCard.querySelector('#rf-tags').addEventListener('input', e=>{ refForm.tags=e.target.value; });
-  refCard.querySelector('#rf-diagram').addEventListener('input', e=>{ refForm.diagramSvg=e.target.value; });
-  refCard.querySelector('#rf-save').addEventListener('click', saveReferenceNote);
-  if(refCard.querySelector('#rf-cancel')) refCard.querySelector('#rf-cancel').addEventListener('click', cancelEditReferenceNote);
-  wrap.appendChild(refCard);
-  }
-
-  manageKeys.push('manage-bulknotes');
-  wrap.appendChild(sectionHeader('manage-bulknotes', 'Bulk import reference notes'));
-  if(!collapsedSections['manage-bulknotes']){
-  const refBulkCard=el(`<div class="card">
-    <div class="mini" style="margin-bottom:8px;">Paste a batch of reference notes (ask Claude for a set in this format) to add them all at once.</div>
-    <textarea id="rf-bulk-text" style="min-height:120px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","topic":"Indices","title":"Multiplying powers","content":"a^m × a^n = a^(m+n)","tags":"powers, exponents"}]'>${esc(state.refBulkText)}</textarea>
-    <div style="margin-top:12px;display:flex;align-items:center;gap:12px;">
-      <button class="btn" id="rf-bulk-btn">Import all</button>
-      ${state.refBulkMsg?`<span class="mini" style="color:${state.refBulkMsg.startsWith('Added')?'var(--good)':'var(--bad)'};">${esc(state.refBulkMsg)}</span>`:''}
-    </div>
-  </div>`);
-  refBulkCard.querySelector('#rf-bulk-text').addEventListener('input', e=>{ state.refBulkText=e.target.value; });
-  refBulkCard.querySelector('#rf-bulk-btn').addEventListener('click', bulkImportReference);
-  wrap.appendChild(refBulkCard);
-  }
-  } // end manage-refnotes
-
-  const clearPending = state.pendingDelete && state.pendingDelete.type==='clearAllReference';
-  manageKeys.push('manage-existingnotes');
-  const headerRow=el(`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;"></div>`);
-  headerRow.appendChild(sectionHeader('manage-existingnotes', `Existing notes (${state.reference.length})`));
-  if(state.reference.length>0){
-    const clearBtn=el(`<button class="btn ${clearPending?'danger':'secondary'}" style="flex:0 0 auto;">${clearPending?'Confirm clear ALL notes?':'Clear all'}</button>`);
-    clearBtn.addEventListener('click', clearAllReferenceNotes);
-    headerRow.appendChild(clearBtn);
-  }
-  wrap.appendChild(headerRow);
-  if(!collapsedSections['manage-existingnotes']){
-  if(state.reference.length===0){
-    wrap.appendChild(el(`<div class="empty">No reference notes yet.</div>`));
-  } else {
-    const noteKeys = SUBJECTS.filter(subj=>state.reference.some(n=>n.subject===subj)).map(subj=>'manage-notes-'+subj);
-    manageKeys.push(...noteKeys);
-    SUBJECTS.forEach(subj=>{
-      const items=state.reference.filter(n=>n.subject===subj).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-      if(!items.length) return;
-      const noteKey='manage-notes-'+subj;
-      wrap.appendChild(sectionHeader(noteKey, `${subj} — ${items.length}`));
-      if(collapsedSections[noteKey]) return;
-      items.forEach(n=>{
-        const isPending = state.pendingDelete && state.pendingDelete.type==='reference' && state.pendingDelete.id===n.id;
-        const card=el(`<div class="card subj-${subj}" style="padding:12px 16px;">
-          <span class="close-x" data-id="${n.id}" style="${isPending?'color:var(--bad);font-weight:600;':''}">${isPending?'confirm remove?':'remove'}</span>
-          <span class="close-x" data-edit="${n.id}" style="right:70px;color:var(--maths);">edit</span>
-          <span class="tag diff">${esc(n.topic)||'General'}</span>
-          <div style="margin-top:6px;font-size:0.9rem;font-weight:500;">${esc(n.title)}</div>
-          <div class="mini" style="margin-top:3px;">${esc(n.content.slice(0,90))}${n.content.length>90?'…':''}</div>
-        </div>`);
-        card.querySelector('.close-x[data-id]').addEventListener('click', ()=>deleteReferenceNote(n.id));
-        card.querySelector('.close-x[data-edit]').addEventListener('click', ()=>startEditReferenceNote(n));
-        wrap.appendChild(card);
-      });
-    });
-  }
-  } // end manage-existingnotes
-
-  app.appendChild(wrap);
-}
-
-// ---------- PRACTICE TAB ----------
-function scoreLabel(pct){
-  if(pct>=80) return 'high'; if(pct>=50) return 'mid'; return 'low';
-}
-
-function renderPractice(){
-  const app=document.getElementById('app');
-  if(!state.currentChild){
-    const msg = state.children.length===0
-      ? 'Add a child in the Manage tab to start practising.'
-      : 'Tap your name above to continue — this makes sure your answers and results are saved under the right name.';
-    app.appendChild(el(`<div class="empty">${esc(msg)}</div>`));
-    return;
-  }
-  if(state.activeAttempt){ renderAttempt(app); return; }
-  const personalBanner = renderInactivityBannerPersonal();
-  if(personalBanner) app.appendChild(personalBanner);
-
-  const myResults = state.results[state.currentChild] || [];
-  function lastAttemptFor(type, refId){
-    const matches = myResults.filter(r=>r.type===type && r.refId===refId).sort((a,b)=>b.date-a.date);
-    return matches[0] || null;
-  }
-
-  function testCard(t, done){
-    const card=el(`<div class="card subj-${t.subject}" style="position:relative;${done?'opacity:0.75;':''}">
-      ${done?`<span class="score-pill ${scoreLabel(done.maxScore? done.score/done.maxScore*100:0)}" style="position:absolute;top:16px;right:16px;">Done · ${done.score}/${done.maxScore}</span>`:''}
-      <span class="tag ${t.subject}">${t.subject}</span>
-      <strong style="font-family:var(--font-display);font-size:1.05rem;">${esc(t.title)}</strong>
-      <div class="mini" style="margin:6px 0 12px;">${t.questionIds.length} questions · ${t.timeLimitMins} minutes · ${sumMarks(new Set(t.questionIds))} marks · posted ${formatDate(t.createdAt)}${done?` · took ${Math.round(done.timeTakenSecs/60)} min`:''}</div>
-      <button class="btn">${done?'Retake test':'Start test'}</button>
-    </div>`);
-    card.querySelector('button').addEventListener('click', ()=>startTest(t));
-    return card;
-  }
-  function questionCard(q, done){
-    let doneBadge='', timeNote='';
-    if(done){
-      const m=done.marks||1;
-      const earned = done.autoCorrect!==null ? (done.autoCorrect?m:0) : (done.earned??null);
-      const label = earned===null ? 'Answered · pending self-mark' : `Answered · ${earned}/${m}`;
-      doneBadge=`<span class="score-pill ${earned===null?'mid':scoreLabel(m?earned/m*100:0)}" style="position:absolute;top:16px;right:16px;">${label}</span>`;
-      if(done.timeTakenSecs){
-        const took=Math.round(done.timeTakenSecs/60), exp=done.expectedMinutes||q.timeMinutes||2;
-        timeNote = ` · took ${took<1?'<1':took} min (expected ~${exp})`;
-      }
-    }
-    const card=el(`<div class="card subj-${q.subject}" style="position:relative;${done?'opacity:0.75;':''}">
-      ${doneBadge}
-      <span class="tag ${q.subject}">${q.subject}</span><span class="tag diff">${q.difficulty}</span><span class="tag diff">~${q.timeMinutes||2} min · ${q.marks||1} mk${timeNote}</span><span class="tag diff">posted ${formatDate(q.createdAt)}</span>
-      <div style="margin:6px 0 12px;font-size:0.92rem;white-space:pre-wrap;">${esc(q.topic)||'(no topic)'} — ${esc(q.prompt)}</div>
-      <button class="btn secondary">${done?'Answer again':'Answer this'}</button>
-    </div>`);
-    card.querySelector('button').addEventListener('click', ()=>startQuestion(q));
-    return card;
-  }
-  function subheader(key, text, warn){
-    const h = sectionHeader(key, `${text}${warn?' ⚠ running low':''}`);
-    if(warn){ h.style.color='var(--bad)'; h.style.fontWeight='600'; }
-    return h;
-  }
-
-  app.appendChild(renderSubjectFilter());
-
-  const passesFilter = subj => state.subjectFilter==='All' || subj===state.subjectFilter;
-  const usedInTestIds = questionIdsUsedInTests();
-  const testItems = state.tests.filter(t=>passesFilter(t.subject)).map(t=>({kind:'test', obj:t, done:lastAttemptFor('test', t.id)}));
-  const qItems = state.qbank.filter(q=>passesFilter(q.subject) && !usedInTestIds.has(q.id)).map(q=>({kind:'question', obj:q, done:lastAttemptFor('question', q.id)}));
-  const allItems = [...testItems, ...qItems];
-
-  if(allItems.length===0){
-    app.appendChild(el(`<div class="empty">Nothing in this subject yet.</div>`));
-    return;
-  }
-
-  const todo = allItems.filter(i=>!i.done).sort((a,b)=>(a.obj.createdAt||0)-(b.obj.createdAt||0)); // oldest posted first
-  const done = allItems.filter(i=>i.done).sort((a,b)=>b.done.date-a.done.date); // most recently done first
-
-  const practiceKeys=[];
-  if(todo.length) practiceKeys.push('practice-todo');
-  if(done.length) practiceKeys.push('practice-done');
-  if(practiceKeys.length) app.appendChild(expandCollapseBar(()=>practiceKeys));
-
-  if(todo.length){
-    app.appendChild(subheader('practice-todo', `To do (${todo.length})`, todo.length<=2));
-    if(!collapsedSections['practice-todo']) todo.forEach(i=>app.appendChild(i.kind==='test'? testCard(i.obj, null) : questionCard(i.obj, null)));
-  }
-  if(done.length){
-    app.appendChild(subheader('practice-done', `Done (${done.length})`));
-    if(!collapsedSections['practice-done']) done.forEach(i=>app.appendChild(i.kind==='test'? testCard(i.obj, i.done) : questionCard(i.obj, i.done)));
-  }
-}
-
-function startQuestion(q){
-  state.activeAttempt={type:'question', question:q, given:null, selected:null, submitted:false, selfMark:null, startedAt:Date.now()};
-  render();
-}
-function startTest(t){
-  const questions=t.questionIds.map(id=>state.qbank.find(q=>q.id===id)).filter(Boolean);
-  state.activeAttempt={type:'test', test:t, questions, idx:0,
-    answers:questions.map(()=>({given:null,selected:null,selfMark:null})),
-    startedAt:Date.now(), deadline:Date.now()+t.timeLimitMins*60000, submitted:false, timerHandle:null};
-  render();
-}
-
-function renderQuestionBlock(q, answerState, onAnswerChange, revealed){
-  const box=el(`<div></div>`);
-  box.appendChild(el(`<span class="tag ${q.subject}">${q.subject}</span><span class="tag diff">${q.difficulty}</span>`));
-  box.appendChild(el(`<div class="q-prompt">${esc(q.prompt)}</div>`));
-  if(q.diagramSvg){
-    const dwrap=el(`<div class="diagram-box" style="background:var(--inset-bg);border:1px solid var(--inset-line);border-radius:5px;padding:14px;margin-bottom:14px;display:flex;justify-content:center;"></div>`);
-    dwrap.innerHTML = q.diagramSvg;
-    box.appendChild(dwrap);
-  } else if(q.imageUrl){
-    box.appendChild(el(`<img src="${esc(q.imageUrl)}" style="max-width:100%;border-radius:5px;border:1px solid var(--line);margin-bottom:14px;display:block;">`));
-  }
-
-  if(q.type==='mcq'){
-    const opts=el(`<div class="opts"></div>`);
-    const optDivs=[];
-    q.options.forEach((opt,i)=>{
-      let cls='opt';
-      if(revealed){
-        if(i===q.correctIndex) cls+=' correct';
-        else if(answerState.selected===i) cls+=' incorrect';
-      } else if(answerState.selected===i) cls+=' selected';
-      const o=el(`<div class="${cls}">${String.fromCharCode(65+i)}. ${esc(opt)}</div>`);
-      optDivs.push(o);
-      if(!revealed) o.addEventListener('click', ()=>{
-        answerState.selected=i;
-        optDivs.forEach((d,j)=>{ d.classList.toggle('selected', j===i); });
-        onAnswerChange();
-      });
-      opts.appendChild(o);
-    });
-    box.appendChild(opts);
-  } else if(q.type==='numeric'){
-    const inp=el(`<input type="text" placeholder="Your answer" value="${esc(answerState.given||'')}" ${revealed?'disabled':''}>`);
-    inp.addEventListener('input', e=>{ answerState.given=e.target.value; onAnswerChange(); });
-    box.appendChild(inp);
-    if(revealed){
-      const grade = gradeNumericAnswer(answerState.given, q.correctAnswer);
-      if(grade==='correct'){
-        box.appendChild(el(`<div class="mini" style="margin-top:8px;color:var(--good);font-weight:600;">
-          Correct answer: ${esc(q.correctAnswer)} — you were correct</div>`));
-      } else if(grade==='review'){
-        box.appendChild(el(`<div class="mini" style="margin-top:8px;color:var(--mid-text);font-weight:600;">
-          Correct answer: ${esc(q.correctAnswer)} — close! This looks right but differs slightly (eg units, or an alternate valid form) — flagged for a parent to check.</div>`));
-      } else {
-        box.appendChild(el(`<div class="mini" style="margin-top:8px;color:var(--bad);font-weight:600;">
-          Correct answer: ${esc(q.correctAnswer)} — you were incorrect</div>`));
-        if(answerState.resultId){
-          if(answerState.disputeSent){
-            box.appendChild(el(`<div class="mini" style="margin-top:6px;color:var(--mid-text);">Flagged for a parent to check ✓</div>`));
-          } else {
-            const disputeBtn=el(`<button class="btn secondary" style="margin-top:6px;padding:4px 10px;font-size:0.75rem;">I think this should be marked correct</button>`);
-            disputeBtn.addEventListener('click', async ()=>{
-              disputeBtn.disabled=true;
-              answerState.disputeSent=true;
-              render();
-              await db.collection('results').doc(answerState.resultId).update({needsReview:true});
-            });
-            box.appendChild(disputeBtn);
-          }
-        }
-      }
-    }
-  } else {
-    const ta=el(`<textarea placeholder="Write your response" ${revealed?'disabled':''}>${esc(answerState.given||'')}</textarea>`);
-    ta.addEventListener('input', e=>{ answerState.given=e.target.value; onAnswerChange(); });
-    box.appendChild(ta);
-    if(revealed){
-      const markRow=el(`<div class="row" style="margin-top:10px;align-items:center;">
-        <div class="mini">How did it compare to the marking guide?</div>
-        <button class="btn secondary" data-v="correct" style="flex:0 0 auto;">Got it right</button>
-        <button class="btn secondary" data-v="partial" style="flex:0 0 auto;">Partly right</button>
-        <button class="btn secondary" data-v="incorrect" style="flex:0 0 auto;">Missed it</button>
-      </div>`);
-      markRow.querySelectorAll('button').forEach(b=>{
-        if(answerState.selfMark===b.dataset.v) b.style.background='var(--ink)', b.style.color='var(--paper)';
-        b.addEventListener('click', ()=>{ answerState.selfMark=b.dataset.v; onAnswerChange(); });
-      });
-      box.appendChild(markRow);
-    }
-  }
-  if(revealed && q.solution){
-    box.appendChild(el(`<div class="solution-box"><div class="lbl">Worked solution</div>${esc(q.solution)}</div>`));
-  }
-  return box;
-}
-
-function renderAttempt(app){
-  const a=state.activeAttempt;
-  if(a.type==='question'){
-    const card=el(`<div class="card subj-${a.question.subject}"></div>`);
-    card.appendChild(renderQuestionBlock(a.question, a, ()=>{}, a.submitted));
-    if(!a.submitted){
-      const submitBtn=el(`<button class="btn" style="margin-top:14px;">Submit answer</button>`);
-      submitBtn.addEventListener('click', ()=>submitQuestion());
-      card.appendChild(submitBtn);
-    } else {
-      const doneBtn=el(`<button class="btn secondary" style="margin-top:14px;">Back to practice</button>`);
-      doneBtn.addEventListener('click', ()=>{ state.activeAttempt=null; render(); });
-      card.appendChild(doneBtn);
-    }
-    app.appendChild(card);
-    return;
-  }
-  // test
-  if(!a.submitted){
-    const remaining=Math.max(0, a.deadline-Date.now());
-    const mins=Math.floor(remaining/60000), secs=Math.floor((remaining%60000)/1000);
-    const timerEl=el(`<div class="timer ${remaining<60000?'low':''}">${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}</div>`);
-    app.appendChild(timerEl);
-    if(remaining<=0){ submitTest(); return; }
-    if(!a._tickBound){
-      a._tickBound=true;
-      a.timerHandle=setInterval(()=>{
-        if(!state.activeAttempt || state.activeAttempt!==a) { clearInterval(a.timerHandle); return; }
-        if(Date.now()>=a.deadline){ clearInterval(a.timerHandle); submitTest(); return; }
-        const r=Math.max(0,a.deadline-Date.now());
-        const m=Math.floor(r/60000), s=Math.floor((r%60000)/1000);
-        const t=document.querySelector('.timer');
-        if(t){ t.textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`; t.className='timer'+(r<60000?' low':''); }
-      },1000);
-    }
-    app.appendChild(el(`<div class="mini" style="margin-bottom:10px;">Question ${a.idx+1} of ${a.questions.length}</div>`));
-    const q=a.questions[a.idx];
-    const card=el(`<div class="card subj-${q.subject}"></div>`);
-    card.appendChild(renderQuestionBlock(q, a.answers[a.idx], ()=>{}, false));
-    const nav=el(`<div class="row" style="margin-top:14px;"></div>`);
-    if(a.idx>0){
-      const prev=el(`<button class="btn secondary" style="flex:0 0 auto;">Previous</button>`);
-      prev.addEventListener('click', ()=>{ a.idx--; render(); });
-      nav.appendChild(prev);
-    }
-    if(a.idx<a.questions.length-1){
-      const next=el(`<button class="btn" style="flex:0 0 auto;">Next</button>`);
-      next.addEventListener('click', ()=>{ a.idx++; render(); });
-      nav.appendChild(next);
-    } else {
-      const fin=el(`<button class="btn" style="flex:0 0 auto;">Finish test</button>`);
-      fin.addEventListener('click', ()=>submitTest());
-      nav.appendChild(fin);
-    }
-    card.appendChild(nav);
-    app.appendChild(card);
-  } else {
-    app.appendChild(el(`<h2 class="section-title">${esc(a.test.title)} — results</h2>`));
-    app.appendChild(el(`<div class="mini" style="margin-bottom:14px;">Score: ${a.autoScore}/${a.autoMax} auto-marked${a.hasWritten?' (plus written responses — self-mark below)':''}</div>`));
-    a.questions.forEach((q,i)=>{
-      const card=el(`<div class="card subj-${q.subject}"></div>`);
-      card.appendChild(renderQuestionBlock(q, a.answers[i], ()=>{}, true));
-      app.appendChild(card);
-    });
-    const doneBtn=el(`<button class="btn secondary" style="margin-top:6px;">Back to practice</button>`);
-    doneBtn.addEventListener('click', async ()=>{
-      await finalizeTestSelfMarks();
-      state.activeAttempt=null; render();
-    });
-    app.appendChild(doneBtn);
-  }
-}
-
-async function submitQuestion(){
-  const a=state.activeAttempt;
-  a.submitted=true;
-  const q=a.question;
-  const marks=q.marks||1;
-  let correct=null, earned=null, needsReview=false;
-  if(q.type==='mcq'){ correct = a.selected===q.correctIndex; earned = correct?marks:0; }
-  else if(q.type==='numeric'){
-    const grade = gradeNumericAnswer(a.given, q.correctAnswer);
-    needsReview = grade==='review';
-    correct = grade==='correct'; // 'review' counts as not-yet-correct until a parent confirms it
-    earned = correct?marks:0;
-  }
-  const resultId=uid();
-  a.resultId = resultId; // lets the "flag as possible correct" button below update this exact doc
-  const detailEntry={qId:q.id, prompt:q.prompt, given: q.type==='mcq'? (q.options[a.selected]??'(no answer)') : a.given, correct,
-    correctAnswer: q.type==='mcq' ? (q.options[q.correctIndex]??null) : (q.correctAnswer??null), solution: q.solution??null};
-  const timeTakenSecs = Math.round((Date.now()-a.startedAt)/1000);
-  const result={id:resultId, childId:state.currentChild, type:'question', refId:q.id, subject:q.subject, topic:q.topic,
-    date:Date.now(), autoCorrect:correct, selfMark:null, marks, earned, detail:[detailEntry],
-    timeTakenSecs, expectedMinutes:q.timeMinutes||2, needsReview, reviewResolved:null};
-  render();
-  await db.collection('results').doc(resultId).set(result);
-  // hook to capture selfMark for written type after user picks it
-  const observer=setInterval(async ()=>{
-    if(!state.activeAttempt || state.activeAttempt.type!=='question'){ clearInterval(observer); return; }
-    if(state.activeAttempt.selfMark){
-      const mark=state.activeAttempt.selfMark;
-      clearInterval(observer);
-      const earnedFromSelf = mark==='correct'?marks : mark==='partial'?marks/2 : 0;
-      await db.collection('results').doc(resultId).update({
-        selfMark:mark,
-        earned:earnedFromSelf,
-        detail:[{...detailEntry, selfMark:mark}]
-      });
-    }
-  },800);
-}
-
-async function submitTest(){
-  const a=state.activeAttempt;
-  if(a.submitted) return;
-  a.submitted=true;
-  let autoScore=0, autoMax=0, hasWritten=false;
-  a.questions.forEach((q,i)=>{
-    const marks=q.marks||1;
-    if(q.type==='mcq'){ autoMax+=marks; if(a.answers[i].selected===q.correctIndex) autoScore+=marks; }
-    else if(q.type==='numeric'){ autoMax+=marks; if(gradeNumericAnswer(a.answers[i].given, q.correctAnswer)==='correct') autoScore+=marks; }
-    else hasWritten=true;
-  });
-  a.autoScore=autoScore; a.autoMax=autoMax; a.hasWritten=hasWritten;
-  render();
-}
-
-async function finalizeTestSelfMarks(){
-  const a=state.activeAttempt;
-  if(!a || a.type!=='test') return;
-  const detail=a.questions.map((q,i)=>{
-    let correct=null, needsReview=false;
-    if(q.type==='mcq') correct=a.answers[i].selected===q.correctIndex;
-    else if(q.type==='numeric'){
-      const grade = gradeNumericAnswer(a.answers[i].given, q.correctAnswer);
-      needsReview = grade==='review';
-      correct = grade==='correct';
-    }
-    return {qId:q.id, prompt:q.prompt, subject:q.subject, topic:q.topic||'', marks:q.marks||1,
-      given: q.type==='mcq'? (q.options[a.answers[i].selected]??'(no answer)') : a.answers[i].given,
-      correct, selfMark:a.answers[i].selfMark||null, needsReview, reviewResolved:null,
-      correctAnswer: q.type==='mcq' ? (q.options[q.correctIndex]??null) : (q.correctAnswer??null), solution: q.solution??null};
-  });
-  const writtenMarksEarned = detail
-    .filter(d=>d.selfMark)
-    .reduce((s,d)=> s + (d.selfMark==='correct'? d.marks : d.selfMark==='partial'? d.marks/2 : 0), 0);
-  const writtenMaxMarks = a.questions.filter(q=>q.type==='short').reduce((s,q)=>s+(q.marks||1),0);
-  const totalMarked=a.autoMax + writtenMaxMarks;
-  const totalScore=a.autoScore + writtenMarksEarned;
-  const resultId=uid();
-  const expectedMinutes = Math.round(a.questions.reduce((s,q)=>s+(q.timeMinutes||2),0));
-  const result={id:resultId, childId:state.currentChild, type:'test', refId:a.test.id, title:a.test.title, subject:a.test.subject,
-    date:Date.now(), score:totalScore, maxScore:totalMarked,
-    timeTakenSecs:Math.round((Date.now()-a.startedAt)/1000), expectedMinutes, detail};
-  await db.collection('results').doc(resultId).set(result);
-}
-
-// ---------- RESULTS TAB ----------
 let expandedRefs=new Set();
-let collapsedSections={'practice-done':true, 'results-topics':true, 'results-bulkq':true, 'results-addq':true, 'results-buildtest':true, 'manage-addnote':true, 'manage-bulknotes':true};
+let collapsedSections={'manage-addnote':true, 'manage-bulknotes':true, 'q-bulk':true, 'manage-clear':false, 't-form':false};
 function sectionHeader(key, label){
   const collapsed = !!collapsedSections[key];
   const header=el(`<div class="mini" style="margin:14px 0 8px;font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none;">
@@ -1773,7 +742,7 @@ function renderReference(){
     });
 
     if(state.reference.length===0){
-      container.appendChild(el(`<div class="empty">No reference notes added yet — add formulas, tricks, or technique summaries from the Manage tab.</div>`));
+      container.appendChild(el(`<div class="empty">No reference notes added yet — add formulas, tricks, or technique summaries from the Settings tab.</div>`));
       return;
     }
     if(matches.length===0){
@@ -1840,662 +809,1247 @@ function renderReference(){
   renderResultsInto(resultsContainer);
 }
 
+function renderReferenceManagement(wrap, manageKeys){
+  // ---- Reference / cheat sheet notes ----
+  manageKeys.push('manage-refnotes');
+  wrap.appendChild(sectionHeader('manage-refnotes', 'Reference & cheat sheet notes'));
+  const refEditing = !!refForm.editId;
+  if(!collapsedSections['manage-refnotes'] || refEditing){
+  manageKeys.push('manage-addnote');
+  wrap.appendChild(sectionHeader('manage-addnote', refEditing ? 'Editing existing note' : 'Add a reference note'));
+  if(!collapsedSections['manage-addnote'] || refEditing){
+  const refCard=el(`<div class="card" style="${refEditing?'border-left:5px solid var(--english);':''}">
+    ${refEditing?`<div class="mini" style="margin-bottom:10px;color:var(--english);font-weight:600;">EDITING EXISTING NOTE</div>`:''}
+    <div class="row">
+      <select id="rf-subject">${SUBJECTS.map(s=>`<option ${refForm.subject===s?'selected':''}>${s}</option>`).join('')}</select>
+      <input type="text" id="rf-topic" placeholder="Topic (e.g. Indices)" value="${esc(refForm.topic)}">
+    </div>
+    <label class="field">Title (e.g. "Law of exponents: multiplying powers")</label>
+    <input type="text" id="rf-title" value="${esc(refForm.title)}">
+    <label class="field">Content (the formula, trick, or technique — write it out fully)</label>
+    <textarea id="rf-content" style="min-height:100px;">${esc(refForm.content)}</textarea>
+    <label class="field">Tags (optional, comma-separated, helps search)</label>
+    <input type="text" id="rf-tags" value="${esc(refForm.tags)}" placeholder="e.g. powers, exponent rules">
+    <label class="field">Diagram (optional — paste SVG code if Claude gave you one)</label>
+    <textarea id="rf-diagram" style="min-height:60px;font-family:var(--font-mono);font-size:0.78rem;" placeholder="<svg ...>...</svg>">${esc(refForm.diagramSvg)}</textarea>
+    <div style="margin-top:14px;display:flex;align-items:center;gap:12px;">
+      <button class="btn" id="rf-save">${refEditing?'Save changes':'Add note'}</button>
+      ${refEditing?`<button class="btn secondary" id="rf-cancel">Cancel</button>`:''}
+      ${state.refFormError?`<span class="mini" style="color:var(--bad);">${esc(state.refFormError)}</span>`:''}
+    </div>
+  </div>`);
+  refCard.querySelector('#rf-subject').addEventListener('change', e=>{ refForm.subject=e.target.value; });
+  refCard.querySelector('#rf-topic').addEventListener('input', e=>{ refForm.topic=e.target.value; });
+  refCard.querySelector('#rf-title').addEventListener('input', e=>{ refForm.title=e.target.value; });
+  refCard.querySelector('#rf-content').addEventListener('input', e=>{ refForm.content=e.target.value; });
+  refCard.querySelector('#rf-tags').addEventListener('input', e=>{ refForm.tags=e.target.value; });
+  refCard.querySelector('#rf-diagram').addEventListener('input', e=>{ refForm.diagramSvg=e.target.value; });
+  refCard.querySelector('#rf-save').addEventListener('click', saveReferenceNote);
+  if(refCard.querySelector('#rf-cancel')) refCard.querySelector('#rf-cancel').addEventListener('click', cancelEditReferenceNote);
+  wrap.appendChild(refCard);
+  }
 
-async function resolveReview(item, decision){
-  const isCorrect = decision==='correct';
-  if(item.kind==='question'){
-    await db.collection('results').doc(item.resultId).update({
-      autoCorrect: isCorrect,
-      earned: isCorrect ? item.marks : 0,
-      needsReview: false,
-      reviewResolved: decision
-    });
+  manageKeys.push('manage-bulknotes');
+  wrap.appendChild(sectionHeader('manage-bulknotes', 'Bulk import reference notes'));
+  if(!collapsedSections['manage-bulknotes']){
+  const refBulkCard=el(`<div class="card">
+    <div class="mini" style="margin-bottom:8px;">Paste a batch of reference notes (ask Claude for a set in this format) to add them all at once.</div>
+    <textarea id="rf-bulk-text" style="min-height:120px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","topic":"Indices","title":"Multiplying powers","content":"a^m × a^n = a^(m+n)","tags":"powers, exponents"}]'>${esc(state.refBulkText)}</textarea>
+    <div style="margin-top:12px;display:flex;align-items:center;gap:12px;">
+      <button class="btn" id="rf-bulk-btn">Import all</button>
+      ${state.refBulkMsg?`<span class="mini" style="color:${state.refBulkMsg.startsWith('Added')?'var(--good)':'var(--bad)'};">${esc(state.refBulkMsg)}</span>`:''}
+    </div>
+  </div>`);
+  refBulkCard.querySelector('#rf-bulk-text').addEventListener('input', e=>{ state.refBulkText=e.target.value; });
+  refBulkCard.querySelector('#rf-bulk-btn').addEventListener('click', bulkImportReference);
+  wrap.appendChild(refBulkCard);
+  }
+  } // end manage-refnotes
+
+  const clearPending = state.pendingDelete && state.pendingDelete.type==='clearAllReference';
+  manageKeys.push('manage-existingnotes');
+  const headerRow=el(`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;"></div>`);
+  headerRow.appendChild(sectionHeader('manage-existingnotes', `Existing notes (${state.reference.length})`));
+  if(state.reference.length>0){
+    const clearBtn=el(`<button class="btn ${clearPending?'danger':'secondary'}" style="flex:0 0 auto;">${clearPending?'Confirm clear ALL notes?':'Clear all'}</button>`);
+    clearBtn.addEventListener('click', clearAllReferenceNotes);
+    headerRow.appendChild(clearBtn);
+  }
+  wrap.appendChild(headerRow);
+  if(!collapsedSections['manage-existingnotes']){
+  if(state.reference.length===0){
+    wrap.appendChild(el(`<div class="empty">No reference notes yet.</div>`));
   } else {
-    const ref = db.collection('results').doc(item.resultId);
-    const snap = await ref.get();
-    if(!snap.exists) return;
-    const data = snap.data();
-    const detail = (data.detail||[]).slice();
-    detail[item.detailIndex] = {...detail[item.detailIndex], correct:isCorrect, needsReview:false, reviewResolved:decision};
-    const newScore = detail.reduce((s,d)=>{
-      if(d.correct!==null && d.correct!==undefined) return s + (d.correct? d.marks:0);
-      if(d.selfMark) return s + (d.selfMark==='correct'? d.marks : d.selfMark==='partial'? d.marks/2 : 0);
-      return s;
-    },0);
-    await ref.update({detail, score:newScore});
-  }
-}
-
-// ---------- RESULTS TAB (comparison view) ----------
-// Organized around date POSTED (when a question/test was added to the bank),
-// not date attempted — because a question is one row shared by every child,
-// and "date attempted" varies per child, which would break a stable sort/
-// filter key for a row that's meant to show more than one child's answer.
-// Date-attempted still shows in the per-child expanded detail underneath.
-
-function shortName(name){ return (name||'?').split(' ')[0]; }
-
-// Used by the merged needs-review queue below. Same as before, plus a tag
-// naming which child this particular answer belongs to (the queue now spans
-// every child at once instead of just the one currently selected).
-function renderAnswerItemRow(item){
-  const bankQ = state.qbank.find(q=>q.id===item.qId);
-  const correctKey = item.correctAnswer ?? bankQ?.correctAnswer;
-  const solution = item.solution ?? bankQ?.solution;
-  const notFound = !bankQ && item.correctAnswer==null && item.solution==null;
-  const statusColor = item.needsReview ? 'var(--mid-text)' : (item.correct ? 'var(--good)' : 'var(--bad)');
-  const statusText = item.needsReview ? 'Possible correct — needs review' : (item.correct ? 'Correct' : 'Incorrect');
-  const row=el(`<div style="padding:8px 0;border-bottom:1px solid var(--line);">
-    <div>${item.childName?`<span class="tag" style="background:${childColorBg(item.childId)};color:${childColor(item.childId)};">${esc(item.childName)}</span>`:''}${item.subject?`<span class="tag ${item.subject}">${item.subject}</span>`:''}${item.topic?`<span class="tag diff">${esc(item.topic)}</span>`:''}${item.kind==='test'&&item.testTitle?`<span class="tag diff">${esc(item.testTitle)}</span>`:''}</div>
-    <div style="font-size:0.85rem;margin-top:4px;">${esc(item.prompt||'(question text unavailable)')}</div>
-    <div class="mini" style="margin-top:2px;">Given: <strong>${esc(String(item.given))}</strong>${correctKey?` &middot; Answer key: <strong>${esc(correctKey)}</strong>`:''} &middot; <span style="color:${statusColor};font-weight:600;">${statusText}</span></div>
-    ${solution?`<div class="solution-box" style="margin-top:8px;padding:10px 12px;"><div class="lbl">Worked solution</div>${esc(solution)}</div>`:''}
-    ${notFound?`<div class="mini" style="margin-top:6px;color:var(--mid-text);">Original question no longer in the bank (edited or deleted since) — no saved answer key for this one. Use your own judgement below.</div>`:''}
-    <div style="margin-top:6px;display:flex;gap:6px;">
-      <button class="btn secondary" data-v="correct" style="padding:3px 10px;font-size:0.72rem;">Mark correct</button>
-      <button class="btn secondary" data-v="incorrect" style="padding:3px 10px;font-size:0.72rem;">Mark wrong</button>
-    </div>
-  </div>`);
-  row.querySelectorAll('button').forEach(b=>{
-    b.addEventListener('click', (e)=>{ e.stopPropagation(); resolveReview(item, b.dataset.v); });
-  });
-  return row;
-}
-
-function computeResultsDateRange(){
-  const preset = state.resultsDatePreset;
-  if(preset==='all') return null;
-  const now = new Date();
-  if(preset==='custom'){
-    const from = state.resultsDateFrom ? new Date(state.resultsDateFrom+'T00:00:00').getTime() : null;
-    const to = state.resultsDateTo ? new Date(state.resultsDateTo+'T23:59:59').getTime() : null;
-    if(from===null && to===null) return null;
-    return [from??-Infinity, to??Infinity];
-  }
-  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if(preset==='today') return [startToday, Date.now()+1];
-  if(preset==='7d') return [Date.now()-7*86400000, Date.now()+1];
-  if(preset==='30d') return [Date.now()-30*86400000, Date.now()+1];
-  if(preset==='month') return [new Date(now.getFullYear(), now.getMonth(), 1).getTime(), Date.now()+1];
-  if(preset==='year') return [new Date(now.getFullYear(), 0, 1).getTime(), Date.now()+1];
-  return null;
-}
-function inRange(ts, range){ return !range || (ts>=range[0] && ts<=range[1]); }
-
-function renderResultsDateFilter(){
-  const wrap=el(`<div style="margin-bottom:6px;"></div>`);
-  const chipRow=el(`<div class="row" style="flex-wrap:wrap;"></div>`);
-  chipRow.style.display='flex'; chipRow.style.gap='6px';
-  [['all','All time'],['today','Today'],['7d','7 days'],['30d','30 days'],['month','This month'],['year','This year'],['custom','Custom']].forEach(([id,label])=>{
-    const chip=el(`<div class="chip ${state.resultsDatePreset===id?'active':''}" style="flex:0 0 auto;">${label}</div>`);
-    chip.addEventListener('click', ()=>{ state.resultsDatePreset=id; render(); });
-    chipRow.appendChild(chip);
-  });
-  wrap.appendChild(chipRow);
-  if(state.resultsDatePreset==='custom'){
-    const custom=el(`<div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;">
-      <div><label class="field" style="margin:6px 0 3px;">From</label><input type="date" id="results-date-from" value="${state.resultsDateFrom||''}"></div>
-      <div><label class="field" style="margin:6px 0 3px;">To</label><input type="date" id="results-date-to" value="${state.resultsDateTo||''}"></div>
-    </div>`);
-    custom.querySelector('#results-date-from').addEventListener('change', e=>{ state.resultsDateFrom=e.target.value||null; render(); });
-    custom.querySelector('#results-date-to').addEventListener('change', e=>{ state.resultsDateTo=e.target.value||null; render(); });
-    wrap.appendChild(custom);
-  }
-  wrap.appendChild(el(`<div class="mini" style="margin-top:6px;">Filters by when each question/test was posted — not when it was answered.</div>`));
-  return wrap;
-}
-
-function renderResultsTestFilter(){
-  const wrap=el(`<div style="margin-bottom:14px;max-width:340px;"><label class="field" style="margin-top:0;">Test</label><select id="results-test-filter"></select></div>`);
-  const select = wrap.querySelector('select');
-  select.appendChild(el(`<option value="all">All tests &amp; questions</option>`));
-  select.appendChild(el(`<option value="standalone">Standalone questions only</option>`));
-  state.tests.slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).forEach(t=>{
-    const opt=document.createElement('option');
-    opt.value=t.id;
-    opt.textContent=`${t.title||'Untitled'} — ${t.subject} — posted ${formatDate(t.createdAt)}`;
-    select.appendChild(opt);
-  });
-  select.value = state.resultsTestFilter;
-  select.addEventListener('change', ()=>{ state.resultsTestFilter=select.value; render(); });
-  return wrap;
-}
-
-// Latest attempt only (a question/test can be re-attempted; the comparison
-// table shows current standing, and every attempt is still visible if you
-// expand a row — nothing is discarded).
-function latestAttempt(childId, type, refId){
-  const arr=(state.results[childId]||[]).filter(r=>r.type===type && r.refId===refId);
-  if(!arr.length) return null;
-  return arr.slice().sort((a,b)=>b.date-a.date)[0];
-}
-function allAttempts(childId, type, refId){
-  return (state.results[childId]||[]).filter(r=>r.type===type && r.refId===refId).slice().sort((a,b)=>b.date-a.date);
-}
-
-// Breaks every attempt (standalone AND each sub-question inside a test) down
-// to one common "question attempt" shape, so correct/wrong/marks tallies are
-// counted in the same unit everywhere — a question — regardless of whether it
-// was answered solo or as part of a test.
-function decomposeChildAttempts(childId, tests, questions){
-  const items=[];
-  questions.forEach(q=>{
-    const r = latestAttempt(childId,'question',q.id);
-    if(!r) return;
-    const m = r.marks||q.marks||1;
-    const needsReview = !!(r.needsReview && !r.reviewResolved);
-    const correct = needsReview? false : (r.autoCorrect!==null ? r.autoCorrect : ((r.earned??0)>=m));
-    const earned = needsReview? 0 : (r.autoCorrect!==null ? (r.autoCorrect?m:0) : (r.earned??0));
-    items.push({marks:m, earned, correct, needsReview});
-  });
-  tests.forEach(t=>{
-    const r = latestAttempt(childId,'test',t.id);
-    if(!r) return;
-    (r.detail||[]).forEach(d=>{
-      const m=d.marks||1;
-      const needsReview = !!(d.needsReview && !d.reviewResolved);
-      const correct = needsReview? false : (d.correct!==null&&d.correct!==undefined ? d.correct : (d.selfMark==='correct'||d.selfMark==='partial'));
-      const earned = needsReview? 0 : (d.correct!==null&&d.correct!==undefined ? (d.correct?m:0) : (d.selfMark==='correct'?m:d.selfMark==='partial'?m/2:0));
-      items.push({marks:m, earned, correct, needsReview});
-    });
-  });
-  return items;
-}
-function tallyItems(items){
-  let correct=0, wrong=0, review=0, earned=0, total=0;
-  items.forEach(it=>{
-    total+=it.marks;
-    if(it.needsReview){ review++; return; }
-    earned+=it.earned;
-    if(it.correct) correct++; else wrong++;
-  });
-  return {attempted:items.length, correct, wrong, review, earned, total, pct: total? Math.round(earned/total*100) : null};
-}
-// Same per-question decomposition as decomposeChildAttempts, but every item
-// (attempted or not) keeps its own subject+topic — needed because a single
-// test is one subject but can still mix several topics across its questions,
-// so topic-level stats have to be built question-by-question, not test-by-test.
-function decomposeChildItemsWithTopic(childId, tests, questions){
-  const items=[];
-  questions.forEach(q=>{
-    const topic=q.topic||'(no topic)', subject=q.subject, marks=q.marks||1;
-    const r = latestAttempt(childId,'question',q.id);
-    if(!r){ items.push({subject, topic, marks, attempted:false}); return; }
-    const m = r.marks||marks;
-    const needsReview = !!(r.needsReview && !r.reviewResolved);
-    const correct = needsReview? false : (r.autoCorrect!==null ? r.autoCorrect : ((r.earned??0)>=m));
-    const earned = needsReview? 0 : (r.autoCorrect!==null ? (r.autoCorrect?m:0) : (r.earned??0));
-    items.push({subject, topic, marks:m, attempted:true, earned, correct, needsReview});
-  });
-  tests.forEach(t=>{
-    const r = latestAttempt(childId,'test',t.id);
-    (t.questionIds||[]).forEach(qid=>{
-      const bankQ = state.qbank.find(x=>x.id===qid);
-      const subject = bankQ?.subject||t.subject, topic = bankQ?.topic||'(no topic)', marks=bankQ?.marks||1;
-      const d = r ? (r.detail||[]).find(x=>x.qId===qid) : null;
-      if(!d){ items.push({subject, topic, marks, attempted:false}); return; }
-      const m=d.marks||marks;
-      const needsReview = !!(d.needsReview && !d.reviewResolved);
-      const correct = needsReview? false : (d.correct!==null&&d.correct!==undefined ? d.correct : (d.selfMark==='correct'||d.selfMark==='partial'));
-      const earned = needsReview? 0 : (d.correct!==null&&d.correct!==undefined ? (d.correct?m:0) : (d.selfMark==='correct'?m:d.selfMark==='partial'?m/2:0));
-      items.push({subject, topic, marks:m, attempted:true, earned, correct, needsReview});
-    });
-  });
-  return items;
-}
-function renderTopicBreakdown(tests, questions){
-  const perChild={};
-  state.children.forEach(c=>{ perChild[c.id]=decomposeChildItemsWithTopic(c.id, tests, questions); });
-
-  const topicList=[]; const seen=new Set();
-  state.children.forEach(c=>perChild[c.id].forEach(it=>{
-    const key=it.subject+'||'+it.topic;
-    if(!seen.has(key)){ seen.add(key); topicList.push({subject:it.subject, topic:it.topic}); }
-  }));
-  function statsFor(childId, subject, topic){
-    let attempted=0, correct=0, wrong=0, review=0, earned=0, total=0, toDo=0;
-    perChild[childId].forEach(it=>{
-      if(it.subject!==subject || it.topic!==topic) return;
-      if(!it.attempted){ toDo++; return; }
-      attempted++; total+=it.marks;
-      if(it.needsReview){ review++; return; }
-      earned+=it.earned;
-      if(it.correct) correct++; else wrong++;
-    });
-    return {attempted, correct, wrong, review, earned, total, toDo, pct: total?Math.round(earned/total*100):null};
-  }
-  // Weakest first — but "weak" only means something once a child has actually
-  // tried a topic, and the two kids can be weak in different places. So the
-  // signal is the WORSE of the two children's scores on that topic (catches
-  // either child struggling), and topics nobody has attempted yet aren't
-  // "weak", they're just unstarted — those sort to the bottom instead.
-  function worstPct(subject, topic){
-    const pcts = state.children.map(c=>statsFor(c.id,subject,topic).pct).filter(p=>p!==null);
-    return pcts.length? Math.min(...pcts) : null;
-  }
-  topicList.forEach(t=>{ t._worst = worstPct(t.subject, t.topic); });
-  topicList.sort((a,b)=>{
-    if((a._worst===null) !== (b._worst===null)) return a._worst===null ? 1 : -1;
-    if(a._worst!==null && a._worst!==b._worst) return a._worst-b._worst;
-    if(a.subject!==b.subject) return a.subject.localeCompare(b.subject);
-    return a.topic.localeCompare(b.topic);
-  });
-
-  const wrap=el(`<div></div>`);
-  if(!topicList.length){ wrap.appendChild(el(`<div class="empty">No topics in this filter yet.</div>`)); return wrap; }
-  const LIMIT=6;
-  const showAll = state.topicBreakdownExpanded;
-  const visible = showAll ? topicList : topicList.slice(0,LIMIT);
-  visible.forEach(({subject,topic})=>{
-    const row=el(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 2px;border-bottom:1px solid var(--line);"></div>`);
-    row.appendChild(el(`<div style="flex:1;min-width:140px;"><span class="tag ${subject}">${subject}</span><span class="tag diff">${esc(topic)}</span></div>`));
-    const statsWrap=el(`<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:0.78rem;"></div>`);
-    state.children.forEach(c=>{
-      const s=statsFor(c.id, subject, topic);
-      statsWrap.appendChild(el(`<span><span style="color:${childColor(c.id)};font-weight:600;">${esc(shortName(c.name))}</span>: ${s.attempted?`${s.pct}% (${s.earned}/${s.total})`:'—'}${s.toDo?` <span style="color:var(--mid-text);">&middot; ${s.toDo} to do</span>`:''}</span>`));
-    });
-    row.appendChild(statsWrap);
-    wrap.appendChild(row);
-  });
-  if(topicList.length>LIMIT){
-    const toggle=el(`<button class="btn secondary" style="margin-top:10px;">${showAll?'Show fewer':`Show all ${topicList.length} topics`}</button>`);
-    toggle.addEventListener('click', ()=>{ state.topicBreakdownExpanded=!state.topicBreakdownExpanded; render(); });
-    wrap.appendChild(toggle);
-  }
-  return wrap;
-}
-// "To do" in the same per-question unit as tallyItems' attempted count — a
-// standalone question not yet attempted counts as 1; a not-yet-attempted test
-// counts as all of its questions (tests are answered as one all-or-nothing
-// sitting, so there's no such thing as "half a test to do").
-function toDoCount(childId, tests, questions){
-  let n=0;
-  questions.forEach(q=>{ if(!latestAttempt(childId,'question',q.id)) n++; });
-  tests.forEach(t=>{ if(!latestAttempt(childId,'test',t.id)) n+=(t.questionIds||[]).length; });
-  return n;
-}
-
-function renderChildSummaryCards(tests, questions){
-  const row=el(`<div class="row" style="margin-bottom:16px;flex-wrap:wrap;"></div>`);
-  row.style.display='flex'; row.style.gap='10px';
-  state.children.forEach(c=>{
-    const s = tallyItems(decomposeChildAttempts(c.id, tests, questions));
-    const testsDone = tests.filter(t=>latestAttempt(c.id,'test',t.id)).length;
-    const toDo = toDoCount(c.id, tests, questions);
-    const box=el(`<div class="card" style="padding:12px 14px;flex:1;min-width:160px;border-left:5px solid ${childColor(c.id)};">
-      <div class="mini" style="font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;color:${childColor(c.id)};font-weight:600;">${esc(c.name)}</div>
-      ${s.attempted ? `
-        <div style="font-size:1.3rem;font-family:var(--font-mono);font-weight:600;">${s.pct!==null?s.pct+'%':'—'}</div>
-        <div class="mini" style="margin-top:2px;">${s.earned}/${s.total} marks &middot; ${s.correct}✓ ${s.wrong}✗${s.review?` &middot; ${s.review} review`:''}</div>
-        <div class="mini" style="margin-top:2px;">${s.attempted} done &middot; ${testsDone}/${tests.length} test${tests.length===1?'':'s'} &middot; <span style="color:${toDo?'var(--mid-text)':'var(--ink-soft)'};">${toDo} to do</span></div>
-      ` : `<div class="mini" style="margin-top:4px;">No attempts in this range yet.${toDo?` ${toDo} to do.`:''}</div>`}
-    </div>`);
-    row.appendChild(box);
-  });
-  return row;
-}
-
-function renderSubjectCompareRow(dateRange){
-  const row=el(`<div class="row" style="margin-bottom:16px;flex-wrap:wrap;"></div>`);
-  row.style.display='flex'; row.style.gap='10px';
-  const usedInTestIds = questionIdsUsedInTests();
-  SUBJECTS.forEach(subj=>{
-    let tests = state.tests.filter(t=>t.subject===subj && inRange(t.createdAt,dateRange));
-    let qs = state.qbank.filter(q=>q.subject===subj && inRange(q.createdAt,dateRange) && !usedInTestIds.has(q.id));
-    if(state.resultsTestFilter==='standalone') tests=[];
-    else if(state.resultsTestFilter!=='all'){ tests=tests.filter(t=>t.id===state.resultsTestFilter); qs=[]; }
-    const box=el(`<div class="card subj-${subj}" style="padding:10px 12px;flex:1;min-width:170px;"><span class="tag ${subj}">${subj}</span></div>`);
-    state.children.forEach(c=>{
-      const s = tallyItems(decomposeChildAttempts(c.id, tests, qs));
-      const toDo = toDoCount(c.id, tests, qs);
-      box.appendChild(el(`<div style="margin-top:8px;">
-        <div style="color:${childColor(c.id)};font-weight:600;font-size:0.85rem;">${esc(shortName(c.name))}</div>
-        ${s.attempted ? `
-          <div class="mini" style="margin-top:1px;">${s.pct}% &middot; ${s.earned}/${s.total} marks</div>
-          <div class="mini" style="margin-top:1px;">${s.attempted} done &middot; ${s.correct}✓ ${s.wrong}✗${s.review?` &middot; ${s.review} review`:''}${toDo?` &middot; <span style="color:var(--mid-text);">${toDo} to do</span>`:''}</div>
-        ` : `<div class="mini" style="margin-top:1px;">Nothing done yet${toDo?` &middot; <span style="color:var(--mid-text);">${toDo} to do</span>`:''}</div>`}
-      </div>`));
-    });
-    row.appendChild(box);
-  });
-  return row;
-}
-
-let expandedRows = new Set();
-
-function getChildCellForQuestion(childId, q, testContext){
-  if(testContext){
-    const r = latestAttempt(childId,'test',testContext.id);
-    if(!r) return null;
-    const d = (r.detail||[]).find(x=>x.qId===q.id);
-    if(!d) return null;
-    const m=d.marks||1;
-    const needsReview = !!(d.needsReview && !d.reviewResolved);
-    const correct = needsReview? false : (d.correct!==null&&d.correct!==undefined ? d.correct : (d.selfMark==='correct'||d.selfMark==='partial'));
-    const earned = needsReview? 0 : (d.correct!==null&&d.correct!==undefined ? (d.correct?m:0) : (d.selfMark==='correct'?m:d.selfMark==='partial'?m/2:0));
-    return {resultId:r.id, marks:m, earned, correct, needsReview, date:r.date, given:d.given, correctAnswer:d.correctAnswer, solution:d.solution};
-  }
-  const r = latestAttempt(childId,'question',q.id);
-  if(!r) return null;
-  const m = r.marks||q.marks||1;
-  const needsReview = !!(r.needsReview && !r.reviewResolved);
-  const correct = needsReview? false : (r.autoCorrect!==null ? r.autoCorrect : ((r.earned??0)>=m));
-  const earned = needsReview? 0 : (r.autoCorrect!==null ? (r.autoCorrect?m:0) : (r.earned??0));
-  return {resultId:r.id, marks:m, earned, correct, needsReview, date:r.date, given:r.detail?.[0]?.given, correctAnswer:r.detail?.[0]?.correctAnswer, solution:r.detail?.[0]?.solution};
-}
-
-// One row per question. Shows a compact score pill per child (blank/dim if
-// that child hasn't attempted it) — tap the row to expand and see each
-// child's given answer, the answer key, and the worked solution beneath it.
-let selectedQIds = new Set();
-function renderQuestionCompareRow(q, testContext){
-  const rowKey = (testContext ? 'cmp-tq-'+testContext.id+'-' : 'cmp-q-') + q.id;
-  const open = expandedRows.has(rowKey);
-  const cells = state.children.map(c=>({child:c, cell:getChildCellForQuestion(c.id, q, testContext)}));
-  const anyCell = cells.some(x=>x.cell);
-  const isReal = !!state.qbank.find(x=>x.id===q.id); // false for a dangling in-test id whose question was since deleted
-  const pillsHtml = cells.map(({child,cell})=>{
-    const nameSpan = `<span style="color:${childColor(child.id)};">${esc(shortName(child.name))}</span>`;
-    if(!cell) return `<span class="score-pill" style="opacity:0.45;background:transparent;border:1px solid var(--line);">${nameSpan}: —</span>`;
-    const label = cell.needsReview ? 'review' : `${cell.earned}/${cell.marks}`;
-    const pct = cell.needsReview ? 50 : (cell.marks? cell.earned/cell.marks*100 : 0);
-    return `<span class="score-pill ${cell.needsReview?'mid':scoreLabel(pct)}">${nameSpan}: ${label}</span>`;
-  }).join(' ');
-  const showSelect = !testContext && isReal; // bulk-select only makes sense in the flat standalone list
-  const row=el(`<div style="padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:flex-start;">
-    ${showSelect?`<input type="checkbox" class="qrow-select" data-id="${q.id}" style="margin-top:12px;flex:0 0 auto;" ${selectedQIds.has(q.id)?'checked':''}>`:''}
-    <div style="flex:1;min-width:0;${anyCell?'cursor:pointer;':'opacity:0.6;'}" class="qrow-body">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
-        <div style="flex:1;min-width:150px;">
-          ${!testContext?`<span class="tag ${q.subject}">${q.subject}</span>`:''}${q.topic?`<span class="tag diff">${esc(q.topic)}</span>`:''}${isReal?`<span class="tag diff">posted ${formatDate(q.createdAt)}</span>`:''}${isReal?(()=>{
-            const pending = state.pendingDelete && state.pendingDelete.type==='question' && state.pendingDelete.id===q.id;
-            return `<span class="qrow-edit" style="color:var(--maths);font-size:0.72rem;cursor:pointer;margin-left:6px;">edit</span><span class="qrow-del" style="color:var(--bad);font-size:0.72rem;cursor:pointer;margin-left:8px;font-weight:${pending?'700':'400'};">${pending?'confirm remove?':'delete'}</span>`;
-          })():''}
-          <div style="font-size:0.85rem;margin-top:4px;white-space:pre-wrap;">${esc(q.prompt||'(question no longer in bank — remove it from this test)')}</div>
-        </div>
-        <div style="display:flex;gap:4px;flex-wrap:wrap;flex:0 0 auto;">${pillsHtml}</div>
-      </div>
-    </div>
-  </div>`);
-  const wrapper=el(`<div></div>`);
-  const body = row.querySelector('.qrow-body');
-  if(anyCell) body.addEventListener('click', (e)=>{ if(e.target.closest('.qrow-edit')||e.target.closest('.qrow-del')) return; if(expandedRows.has(rowKey)) expandedRows.delete(rowKey); else expandedRows.add(rowKey); render(); });
-  const editBtn = row.querySelector('.qrow-edit');
-  if(editBtn) editBtn.addEventListener('click', (e)=>{ e.stopPropagation(); startEditQuestion(q); });
-  const delBtn = row.querySelector('.qrow-del');
-  if(delBtn) delBtn.addEventListener('click', (e)=>{ e.stopPropagation(); deleteQuestion(q.id); });
-  const selectCb = row.querySelector('.qrow-select');
-  if(selectCb) selectCb.addEventListener('change', (e)=>{ e.stopPropagation(); if(e.target.checked) selectedQIds.add(q.id); else selectedQIds.delete(q.id); render(); });
-  wrapper.appendChild(row);
-  if(open && anyCell){
-    const detail=el(`<div style="padding:2px 0 12px 8px;"></div>`);
-    cells.forEach(({child,cell})=>{
-      if(!cell){ detail.appendChild(el(`<div class="mini" style="margin:6px 0;"><span style="color:${childColor(child.id)};font-weight:600;">${esc(child.name)}</span>: not attempted yet.</div>`)); return; }
-      const correctKey = cell.correctAnswer ?? q.correctAnswer ?? (q.type==='mcq' && q.options ? q.options[q.correctIndex] : null);
-      const solution = cell.solution ?? q.solution;
-      const statusColor = cell.needsReview?'var(--mid-text)':(cell.correct?'var(--good)':'var(--bad)');
-      const statusText = cell.needsReview?'possible correct — needs review':(cell.correct?'correct':'incorrect');
-      detail.appendChild(el(`<div style="margin:6px 0;padding:8px 10px;background:rgba(0,0,0,0.04);border-radius:4px;">
-        <div class="mini" style="font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;"><span style="color:${childColor(child.id)};font-weight:600;">${esc(child.name)}</span> &middot; ${new Date(cell.date).toLocaleDateString()}</div>
-        <div class="mini" style="margin-top:3px;">Given: <strong>${esc(String(cell.given??'—'))}</strong>${correctKey?` &middot; Answer key: <strong>${esc(correctKey)}</strong>`:''} &middot; <span style="color:${statusColor};font-weight:600;">${statusText}</span></div>
-        ${solution?`<div class="mini" style="margin-top:5px;"><em>Solution:</em> ${esc(solution)}</div>`:''}
-      </div>`));
-    });
-    wrapper.appendChild(detail);
-  }
-  return wrapper;
-}
-
-// One collapsible group per test — header shows each child's overall score
-// for that test; expanding it reveals every question inside via the same
-// per-question comparison row used for standalone questions.
-function renderTestCompareGroup(t){
-  const key='cmp-test-'+t.id;
-  const open = expandedRows.has(key);
-  const isPending = state.pendingDelete && state.pendingDelete.type==='test' && state.pendingDelete.id===t.id;
-  const pillsHtml = state.children.map(c=>{
-    const nameSpan = `<span style="color:${childColor(c.id)};">${esc(shortName(c.name))}</span>`;
-    const r = latestAttempt(c.id,'test',t.id);
-    if(!r) return `<span class="score-pill" style="opacity:0.45;background:transparent;border:1px solid var(--line);">${nameSpan}: —</span>`;
-    const pct = r.maxScore? r.score/r.maxScore*100 : 0;
-    return `<span class="score-pill ${scoreLabel(pct)}">${nameSpan}: ${r.score}/${r.maxScore}</span>`;
-  }).join(' ');
-  const head=el(`<div class="card subj-${t.subject}" style="padding:12px 16px;cursor:pointer;margin-bottom:${open?'0':'10px'};position:relative;">
-    <span class="close-x test-del" style="${isPending?'color:var(--bad);font-weight:600;':''}">${isPending?'confirm remove?':'remove'}</span>
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
-      <div>
-        <span style="display:inline-block;transition:transform .15s;transform:rotate(${open?'0':'-90'}deg);margin-right:4px;">▾</span>
-        <span class="tag ${t.subject}">${t.subject}</span><span class="tag diff">Test</span>
-        <div style="margin-top:6px;font-size:0.92rem;font-weight:500;">${esc(t.title||'Untitled test')}</div>
-        <div class="mini" style="margin-top:3px;">posted ${formatDate(t.createdAt)} &middot; ${(t.questionIds||[]).length} question${(t.questionIds||[]).length===1?'':'s'}</div>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;">${pillsHtml}</div>
-    </div>
-  </div>`);
-  head.addEventListener('click', (e)=>{ if(e.target.closest('.test-del')) return; if(expandedRows.has(key)) expandedRows.delete(key); else expandedRows.add(key); render(); });
-  head.querySelector('.test-del').addEventListener('click', (e)=>{ e.stopPropagation(); deleteTest(t.id); });
-  const wrapper=el(`<div></div>`);
-  wrapper.appendChild(head);
-  if(open){
-    const body=el(`<div class="card" style="padding:2px 16px;margin-top:-1px;margin-bottom:10px;border-top:none;border-top-left-radius:0;border-top-right-radius:0;"></div>`);
-    (t.questionIds||[]).forEach(qid=>{
-      const q = state.qbank.find(x=>x.id===qid) || {id:qid, prompt:'(question no longer in bank)', subject:t.subject};
-      body.appendChild(renderQuestionCompareRow(q, t));
-    });
-    if(body.lastChild) body.lastChild.style.borderBottom='none';
-    wrapper.appendChild(body);
-  }
-  return wrapper;
-}
-
-function renderResults(){
-  const app=document.getElementById('app');
-  if(state.children.length===0){
-    app.appendChild(el(`<div class="empty">Add a child in the Manage tab to see questions and results.</div>`));
-    return;
-  }
-  app.appendChild(el(`<h2 class="section-title">Questions</h2>`));
-  app.appendChild(el(`<div class="mini" style="margin:-10px 0 14px;">Everything about your question bank lives here — see how both kids did, add or edit questions, and build tests.</div>`));
-  app.appendChild(renderSubjectFilter());
-  app.appendChild(renderResultsTestFilter());
-  app.appendChild(renderResultsDateFilter());
-
-  const dateRange = computeResultsDateRange();
-  const subjPasses = subj => state.subjectFilter==='All' || subj===state.subjectFilter;
-  const usedInTestIds = questionIdsUsedInTests();
-
-  let tests = state.tests.filter(t=>subjPasses(t.subject) && inRange(t.createdAt,dateRange));
-  // A question in a test lives under that test's group, not also in the flat
-  // list below — same "one home only" rule as Practice, just applied here too.
-  let questions = state.qbank.filter(q=>subjPasses(q.subject) && inRange(q.createdAt,dateRange) && !usedInTestIds.has(q.id));
-  if(state.resultsTestFilter==='standalone'){ tests=[]; }
-  else if(state.resultsTestFilter!=='all'){ tests=tests.filter(t=>t.id===state.resultsTestFilter); questions=[]; }
-  tests.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-  questions.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-  selectedQIds.forEach(id=>{ if(!questions.some(q=>q.id===id)) selectedQIds.delete(id); }); // drop stale selections when filters change
-
-  // Needs review — merged across every child, since it's the same triage
-  // queue regardless of whose answer is waiting on a judgement call.
-  const reviewItems=[];
-  state.children.forEach(c=>{
-    (state.results[c.id]||[]).forEach(r=>{
-      if(r.type==='question' && r.needsReview && !r.reviewResolved){
-        reviewItems.push({resultId:r.id, kind:'question', subject:r.subject, topic:r.topic,
-          prompt:r.detail?.[0]?.prompt, given:r.detail?.[0]?.given, qId:r.refId, marks:r.marks||1,
-          correct:false, needsReview:true, correctAnswer:r.detail?.[0]?.correctAnswer, solution:r.detail?.[0]?.solution,
-          childName:c.name, childId:c.id});
-      } else if(r.type==='test'){
-        (r.detail||[]).forEach((d,i)=>{
-          if(d.needsReview && !d.reviewResolved){
-            reviewItems.push({resultId:r.id, kind:'test', detailIndex:i, subject:d.subject, topic:d.topic,
-              prompt:d.prompt, given:d.given, qId:d.qId, marks:d.marks||1, testTitle:r.title,
-              correct:false, needsReview:true, correctAnswer:d.correctAnswer, solution:d.solution,
-              childName:c.name, childId:c.id});
-          }
-        });
-      }
-    });
-  });
-  if(reviewItems.length){
-    app.appendChild(sectionHeader('results-needsreview', `⚠ Possible correct — needs review (${reviewItems.length})`));
-    if(!collapsedSections['results-needsreview']){
-      const queueCard=el(`<div class="card" style="padding:10px 16px;"></div>`);
-      reviewItems.forEach(item=>queueCard.appendChild(renderAnswerItemRow(item)));
-      if(queueCard.lastChild) queueCard.lastChild.style.borderBottom='none';
-      app.appendChild(queueCard);
-    }
-  }
-
-  app.appendChild(renderChildSummaryCards(tests, questions));
-  if(state.subjectFilter==='All' && state.resultsTestFilter==='all'){
-    app.appendChild(renderSubjectCompareRow(dateRange));
-  }
-
-  const resultsKeys=[];
-  app.appendChild(expandCollapseBar(()=>resultsKeys));
-
-  resultsKeys.push('results-topics');
-  app.appendChild(sectionHeader('results-topics', 'Topic breakdown'));
-  if(!collapsedSections['results-topics']){
-    app.appendChild(el(`<div class="mini" style="margin:-4px 0 8px;">Sorted weakest first — whichever child is struggling more on a topic decides its place. Topics nobody's tried yet sit at the bottom.</div>`));
-    app.appendChild(renderTopicBreakdown(tests, questions));
-  }
-
-  if(tests.length){
-    resultsKeys.push('results-tests');
-    app.appendChild(sectionHeader('results-tests', `Tests (${tests.length})`));
-    if(!collapsedSections['results-tests']){
-      tests.forEach(t=>app.appendChild(renderTestCompareGroup(t)));
-    }
-  }
-  if(questions.length){
-    resultsKeys.push('results-standalone');
-    app.appendChild(sectionHeader('results-standalone', `Standalone questions (${questions.length})`));
-    if(!collapsedSections['results-standalone']){
-      if(selectedQIds.size){
-        const bar=el(`<div class="card" style="padding:10px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-left:5px solid var(--bad);">
-          <span class="mini">${selectedQIds.size} selected</span>
-          <div style="display:flex;gap:8px;">
-            <button class="btn secondary" id="qsel-clear">Clear</button>
-            <button class="btn danger" id="qsel-delete">Delete selected</button>
-          </div>
+    const noteKeys = SUBJECTS.filter(subj=>state.reference.some(n=>n.subject===subj)).map(subj=>'manage-notes-'+subj);
+    manageKeys.push(...noteKeys);
+    SUBJECTS.forEach(subj=>{
+      const items=state.reference.filter(n=>n.subject===subj).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+      if(!items.length) return;
+      const noteKey='manage-notes-'+subj;
+      wrap.appendChild(sectionHeader(noteKey, `${subj} — ${items.length}`));
+      if(collapsedSections[noteKey]) return;
+      items.forEach(n=>{
+        const isPending = state.pendingDelete && state.pendingDelete.type==='reference' && state.pendingDelete.id===n.id;
+        const card=el(`<div class="card subj-${subj}" style="padding:12px 16px;">
+          <span class="close-x" data-id="${n.id}" style="${isPending?'color:var(--bad);font-weight:600;':''}">${isPending?'confirm remove?':'remove'}</span>
+          <span class="close-x" data-edit="${n.id}" style="right:70px;color:var(--maths);">edit</span>
+          <span class="tag diff">${esc(n.topic)||'General'}</span>
+          <div style="margin-top:6px;font-size:0.9rem;font-weight:500;">${esc(n.title)}</div>
+          <div class="mini" style="margin-top:3px;">${esc(n.content.slice(0,90))}${n.content.length>90?'…':''}</div>
         </div>`);
-        bar.querySelector('#qsel-clear').addEventListener('click', ()=>{ selectedQIds.clear(); render(); });
-        bar.querySelector('#qsel-delete').addEventListener('click', ()=>{
-          const n=selectedQIds.size;
-          if(!confirm(`Delete ${n} question${n===1?'':'s'}? This can't be undone.`)) return;
-          const ids=[...selectedQIds];
-          selectedQIds.clear();
-          (async()=>{ for(const id of ids){ await performDeleteQuestion(id); } })();
-        });
-        app.appendChild(bar);
-      }
-      const card=el(`<div class="card" style="padding:2px 16px;"></div>`);
-      questions.forEach(q=>card.appendChild(renderQuestionCompareRow(q, null)));
-      if(card.lastChild) card.lastChild.style.borderBottom='none';
-      app.appendChild(card);
-    }
-  }
-  if(!tests.length && !questions.length){
-    app.appendChild(el(`<div class="empty">Nothing matches these filters.</div>`));
-  }
-
-  // ---- Add / build tools — same forms and functions Manage used to host ----
-  resultsKeys.push('results-bulkq');
-  app.appendChild(sectionHeader('results-bulkq', 'Bulk add questions'));
-  if(!collapsedSections['results-bulkq']){
-    const bulkCard=el(`<div class="card">
-      <div class="mini" style="margin-bottom:8px;">Paste a block of questions (ask Claude for a batch in this format) and add them all in one go — no need to fill in the form for each one.</div>
-      <textarea id="bulk-text" style="min-height:140px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","difficulty":"Extension","type":"mcq","topic":"Indices","timeMinutes":2,"marks":1,"prompt":"...","options":["A","B","C","D"],"correctIndex":0,"solution":"..."}]'>${esc(state.bulkText)}</textarea>
-      <div style="margin-top:12px;display:flex;align-items:center;gap:12px;">
-        <button class="btn" id="bulk-import-btn">Import all</button>
-        ${state.bulkMsg?`<span class="mini" style="color:${state.bulkMsg.startsWith('Added')?'var(--good)':'var(--bad)'};">${esc(state.bulkMsg)}</span>`:''}
-      </div>
-    </div>`);
-    bulkCard.querySelector('#bulk-text').addEventListener('input', e=>{ state.bulkText=e.target.value; });
-    bulkCard.querySelector('#bulk-import-btn').addEventListener('click', bulkImport);
-    app.appendChild(bulkCard);
-  }
-
-  resultsKeys.push('results-addq');
-  app.appendChild(sectionHeader('results-addq', qForm.editId ? 'Edit question' : 'Add a single question to the bank'));
-  if(!collapsedSections['results-addq']){
-    const qf=el(renderQForm());
-    app.appendChild(qf);
-    const typeFieldsContainer=qf.querySelector('#qf-type-fields');
-    renderQTypeFields(typeFieldsContainer);
-    qf.querySelector('#qf-subject').addEventListener('change', e=>{ qForm.subject=e.target.value; });
-    qf.querySelector('#qf-difficulty').addEventListener('change', e=>{ qForm.difficulty=e.target.value; });
-    qf.querySelector('#qf-type').addEventListener('change', e=>{ qForm.type=e.target.value; renderQTypeFields(typeFieldsContainer); });
-    qf.querySelector('#qf-save').addEventListener('click', saveQuestion);
-    if(qf.querySelector('#qf-cancel')) qf.querySelector('#qf-cancel').addEventListener('click', cancelEditQuestion);
-  }
-
-  resultsKeys.push('results-buildtest');
-  app.appendChild(sectionHeader('results-buildtest', 'Build a timed test'));
-  if(!collapsedSections['results-buildtest']){
-    const tf=el(renderTestForm());
-    app.appendChild(tf);
-    tf.querySelector('#tf-title').addEventListener('input', e=>{ testForm.title=e.target.value; });
-    tf.querySelector('#tf-subject').addEventListener('change', e=>{ testForm.subject=e.target.value; testForm.questionIds=new Set(); testForm.timeLimitTouched=false; render(); });
-    tf.querySelector('#tf-time').addEventListener('input', e=>{ testForm.timeLimitTouched=true; testForm.timeLimitMins=+e.target.value||testForm.timeLimitMins; });
-    tf.querySelectorAll('.tf-check').forEach(cb=>{
-      cb.addEventListener('change', e=>{
-        const id=e.target.dataset.id;
-        if(e.target.checked) testForm.questionIds.add(id); else testForm.questionIds.delete(id);
-        if(!testForm.timeLimitTouched) testForm.timeLimitMins=Math.max(5, Math.ceil(sumMinutes(testForm.questionIds)));
-        render();
+        card.querySelector('.close-x[data-id]').addEventListener('click', ()=>deleteReferenceNote(n.id));
+        card.querySelector('.close-x[data-edit]').addEventListener('click', ()=>startEditReferenceNote(n));
+        wrap.appendChild(card);
       });
     });
-    tf.querySelector('#tf-save').addEventListener('click', saveTest);
+  }
+  } // end manage-existingnotes
+
+}
+
+
+// =====================================================================
+// REDESIGN (Dec 2026): subjects, questions, tests, completions — new collections.
+// Old collections (qbank / tests / results) are only read for backup + the
+// one-time "Clear old data" button.
+// =====================================================================
+const loadedFlags = {children:false, subjects:false, pq:false, ptests:false, done:false, runs:false,
+  reference:false, backupSettings:false, appMeta:false, lq:false, lt:false, lr:false};
+function markLoaded(key){
+  loadedFlags[key]=true;
+  if(Object.values(loadedFlags).every(Boolean)) state.loaded=true;
+}
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+
+const CHILD_TABS=[['practice','Practice'],['tests','Tests'],['reference','Reference']];
+const PARENT_TABS=[['questions','Questions'],['tests','Tests'],['results','Results'],['reference','Reference'],['settings','Settings']];
+const SUBJ_COLORS=['#2DF2E0','#FFA23D','#C792FF','#3CF178','#FF7A9C','#6EA8FF','#FFD84D'];
+const DEFAULT_SUBJECTS=[
+  {id:'maths',   name:'Maths',   color:'#2DF2E0', order:1},
+  {id:'english', name:'English', color:'#FFA23D', order:2},
+  {id:'science', name:'Science', color:'#C792FF', order:3}
+];
+
+let state={
+  role: lsGet('ph_role')==='parent' ? 'parent' : (lsGet('ph_role')==='child' ? 'child' : null),
+  picking:false,
+  tab:'practice',
+  currentChild: lsGet('ph_current_child'),
+  children:[], subjects:[], pq:[], ptests:[], done:[], runs:[],
+  doneMap:{}, runMap:{},
+  reference:[],
+  lq:[], lt:[], lr:[],            // legacy (old) collections
+  appMeta:{subjectsSeeded:false, legacyCleared:false},
+  loaded:false, addingChild:false, pendingDelete:null,
+  // practice (child)
+  practiceFilter:'All', doneOpen:null, keysOpen:new Set(), doneGroupOpen:new Set(), openListAll:false,
+  activeRun:null,
+  // parent
+  qFilter:'All', qScope:'all', editingSubject:null, subjectDraft:null, newSubjectName:'',
+  resultsChild:null, resultsDays:14, expandedOwn:new Set(),
+  bulkText:'', bulkMsg:'', bulkOk:false, qFormError:'', tFormError:'',
+  backupDownloaded:false, clearConfirmText:'', clearBusy:false,
+  // reference (unchanged behaviour)
+  subjectFilter:'All', refSearch:'', refBulkText:'', refBulkMsg:'', refFormError:'',
+  backupSettings:{mode:'monthly', dayOfMonth:1, intervalDays:14, lastBackupDate:null, backupDismissedDate:null}
+};
+function defaultTabFor(role){ return role==='parent' ? 'questions' : 'practice'; }
+(function initTab(){
+  const t=lsGet('ph_last_tab');
+  const tabs=(state.role==='parent'?PARENT_TABS:CHILD_TABS).map(x=>x[0]);
+  state.tab = tabs.includes(t) ? t : defaultTabFor(state.role);
+})();
+function setTab(t){ state.tab=t; state.activeRun=null; state.doneOpen=null; lsSet('ph_last_tab',t); render(); window.scrollTo(0,0); }
+function setRole(role, childId){
+  state.role=role; state.picking=false; state.activeRun=null; state.doneOpen=null;
+  lsSet('ph_role',role);
+  if(childId){ state.currentChild=childId; lsSet('ph_current_child',childId); }
+  state.tab=defaultTabFor(role); lsSet('ph_last_tab',state.tab);
+  render(); window.scrollTo(0,0);
+}
+
+// ---------- date helpers ----------
+function ymd(d){ const x=d||new Date(); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
+function today(){ return ymd(new Date()); }
+function dayDiff(a,b){ return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000); }
+function fmtShortDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'}); }
+function fmtDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}); }
+function fmtTime(ts){ return new Date(ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
+function fmtDT(ts){ return ts ? formatDate(ts)+', '+fmtTime(ts) : '—'; }
+function fmtDuration(sec){
+  sec=Math.max(0,Math.round(sec||0));
+  const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
+  return h ? `${h}h ${m}m` : (m ? `${m}m ${String(s).padStart(2,'0')}s` : `${s}s`);
+}
+function dueInfo(due, doneAt){
+  if(!due) return null;
+  if(doneAt){
+    const late = ymd(new Date(doneAt))>due;
+    return {cls:late?'late':'ontime', label:late?'Done late':'Done on time'};
+  }
+  const d=dayDiff(today(),due);
+  if(d<0) return {cls:'overdue', label:`Overdue · was due ${fmtShortDay(due)}`};
+  if(d===0) return {cls:'soon', label:'Due today'};
+  if(d===1) return {cls:'soon', label:'Due tomorrow'};
+  return {cls:'due', label:`Due ${fmtShortDay(due)}`};
+}
+function duePill(due, doneAt){ const i=dueInfo(due,doneAt); return i?`<span class="pill ${i.cls}">${esc(i.label)}</span>`:''; }
+function dueClass(due, isDone){ if(isDone||!due) return ''; const i=dueInfo(due,null); return i&&(i.cls==='overdue'||i.cls==='soon') ? i.cls : ''; }
+function cmpDue(a,b){
+  const ad=a.due||'9999-99-99', bd=b.due||'9999-99-99';
+  return ad<bd ? -1 : ad>bd ? 1 : (a.createdAt||0)-(b.createdAt||0);
+}
+
+// ---------- subject helpers ----------
+function subjById(id){ return state.subjects.find(s=>s.id===id); }
+function subjTag(sub){
+  if(!sub) return `<span class="tag diff">No subject</span>`;
+  return `<span class="tag" style="background:${sub.color}2B;color:${sub.color};">${esc(sub.name)}</span>`;
+}
+function normText(s){ return String(s||'').trim().toLowerCase().replace(/\s+/g,' '); }
+function testQuestions(t){
+  const qs=state.pq.filter(q=>q.testId===t.id);
+  const order=t.questionIds||[];
+  return qs.sort((a,b)=>{
+    const ia=order.indexOf(a.id), ib=order.indexOf(b.id);
+    if(ia>=0 && ib>=0) return ia-ib;
+    return (a.createdAt||0)-(b.createdAt||0);
+  });
+}
+function doneRec(childId, qid){ return state.doneMap[childId+'_'+qid]; }
+function runRec(childId, testId){ return state.runMap[childId+'_'+testId]; }
+
+// ---------- images: attach from phone, compress to ~100-200 KB, keep inside the Firestore doc ----------
+function kbOf(dataUrl){ return Math.round((dataUrl||'').length*0.75/1024); }
+function compressImage(file){
+  return new Promise((resolve,reject)=>{
+    const url=URL.createObjectURL(file);
+    const img=new Image();
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      const w0=img.naturalWidth||1, h0=img.naturalHeight||1;
+      let maxDim=1600, q=0.8, out='';
+      for(let i=0;i<14;i++){
+        const sc=Math.min(1, maxDim/Math.max(w0,h0));
+        const c=document.createElement('canvas');
+        c.width=Math.max(1,Math.round(w0*sc)); c.height=Math.max(1,Math.round(h0*sc));
+        const ctx=c.getContext('2d');
+        ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height);
+        ctx.drawImage(img,0,0,c.width,c.height);
+        out=c.toDataURL('image/jpeg',q);
+        if(kbOf(out)<=190) break;           // inside the 100-200 KB window
+        if(q>0.5) q=Math.round((q-0.1)*100)/100; else maxDim=Math.round(maxDim*0.82);
+      }
+      resolve(out);
+    };
+    img.onerror=()=>{ URL.revokeObjectURL(url); reject(new Error('Could not read that image.')); };
+    img.src=url;
+  });
+}
+// Small self-contained control: shows a "pick photo" button, or a thumbnail + remove.
+// Redraws only itself (not the whole app) so any half-typed form text is never lost.
+function imagePicker(getVal, setVal, label){
+  const wrap=el(`<div class="imgpick"></div>`);
+  const draw=(msg)=>{
+    const v=getVal();
+    wrap.innerHTML = v
+      ? `<div class="img-prev"><img src="${v}" alt="attached image" data-zoom><div class="mini">${kbOf(v)} KB</div><button type="button" class="btn secondary sm" data-rm>Remove</button></div>`
+      : `<label class="btn secondary sm filebtn">📷 ${esc(label)}<input type="file" accept="image/*" style="display:none;"></label><span class="mini" data-msg style="margin-left:8px;">${esc(msg||'')}</span>`;
+    const rm=wrap.querySelector('[data-rm]');
+    if(rm) rm.addEventListener('click', ()=>{ setVal(null); draw(); });
+    const inp=wrap.querySelector('input[type=file]');
+    if(inp) inp.addEventListener('change', async ()=>{
+      const f=inp.files[0]; if(!f) return;
+      draw('Compressing…');
+      try{ setVal(await compressImage(f)); draw(); }
+      catch(e){ draw(e.message||'Could not use that image.'); }
+    });
+  };
+  draw();
+  return wrap;
+}
+function openImage(src){
+  const ov=el(`<div class="lightbox"><img src="${src}" alt=""><div class="lb-x">tap to close</div></div>`);
+  ov.addEventListener('click', ()=>ov.remove());
+  document.body.appendChild(ov);
+}
+document.addEventListener('click', e=>{
+  const t=e.target;
+  if(t && t.tagName==='IMG' && t.hasAttribute('data-zoom')) openImage(t.src);
+});
+
+// ---------- rendering that doesn't fight typing ----------
+let pendingRender=false;
+function scheduleRender(){
+  const a=document.activeElement;
+  if(a && (a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && !['checkbox','radio','button','file'].includes(a.type)))){ pendingRender=true; return; }
+  render();
+}
+document.addEventListener('focusout', ()=>{ if(pendingRender) setTimeout(()=>{ const a=document.activeElement; if(!(a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT'))){ pendingRender=false; render(); } },350); });
+
+// ---------- Firestore listeners ----------
+function listen(col, key, build){
+  db.collection(col).onSnapshot(snap=>{
+    build(snap); markLoaded(key); scheduleRender();
+  }, err=>{ console.error(col+' listener error', err); markLoaded(key); scheduleRender(); });
+}
+const docs = snap => snap.docs.map(d=>({id:d.id, ...d.data()}));
+const byCreated = (a,b)=>(a.createdAt||0)-(b.createdAt||0);
+
+function initListeners(){
+  listen('children','children', snap=>{
+    state.children=docs(snap).sort(byCreated);
+    if(state.role==='child' && !state.children.some(c=>c.id===state.currentChild)){ state.role=null; }
+    if(!state.currentChild || !state.children.some(c=>c.id===state.currentChild)){
+      if(state.children.length===1) state.currentChild=state.children[0].id;
+    }
+  });
+  listen('subjects','subjects', snap=>{
+    state.subjects=docs(snap).sort((a,b)=>(a.order||0)-(b.order||0) || byCreated(a,b));
+  });
+  listen('pquestions','pq', snap=>{ state.pq=docs(snap).sort(byCreated); });
+  listen('ptests','ptests', snap=>{ state.ptests=docs(snap).sort(byCreated); });
+  listen('completions','done', snap=>{
+    state.done=docs(snap); state.doneMap={};
+    state.done.forEach(r=>{ state.doneMap[r.childId+'_'+r.qid]=r; });
+  });
+  listen('testruns','runs', snap=>{
+    state.runs=docs(snap); state.runMap={};
+    state.runs.forEach(r=>{ state.runMap[r.childId+'_'+r.testId]=r; });
+  });
+  listen('reference','reference', snap=>{ state.reference=docs(snap).sort(byCreated); });
+  // legacy collections — only used for backup + "Clear old data"
+  listen('qbank','lq', snap=>{ state.lq=docs(snap); });
+  listen('tests','lt', snap=>{ state.lt=docs(snap); });
+  listen('results','lr', snap=>{ state.lr=docs(snap); });
+
+  db.collection('meta').doc('backupSettings').onSnapshot(doc=>{
+    const defaults={mode:'monthly', dayOfMonth:1, intervalDays:14, lastBackupDate:null, backupDismissedDate:null};
+    state.backupSettings = doc.exists ? Object.assign({}, defaults, doc.data()) : defaults;
+    markLoaded('backupSettings'); scheduleRender();
+  }, err=>{ console.error('backupSettings listener error', err); markLoaded('backupSettings'); scheduleRender(); });
+  db.collection('meta').doc('appMeta').onSnapshot(doc=>{
+    state.appMeta = Object.assign({subjectsSeeded:false, legacyCleared:false}, doc.exists ? doc.data() : {});
+    markLoaded('appMeta'); scheduleRender();
+  }, err=>{ console.error('appMeta listener error', err); markLoaded('appMeta'); scheduleRender(); });
+}
+
+// Seed Maths / English / Science exactly once (fixed doc ids, so two devices can't duplicate them).
+let seedTried=false;
+function maybeSeedSubjects(){
+  if(seedTried || !state.loaded) return;
+  seedTried=true;
+  if(state.appMeta.subjectsSeeded) return;
+  const batch=db.batch();
+  if(state.subjects.length===0){
+    DEFAULT_SUBJECTS.forEach(s=>batch.set(db.collection('subjects').doc(s.id), {name:s.name, color:s.color, order:s.order, createdAt:Date.now()+s.order}));
+  }
+  batch.set(db.collection('meta').doc('appMeta'), {subjectsSeeded:true}, {merge:true});
+  batch.commit().catch(err=>console.error('seed failed', err));
+}
+
+
+// =====================================================================
+// PARENT: shared helpers
+// =====================================================================
+async function batchWrite(fns){
+  for(let i=0;i<fns.length;i+=400){
+    const b=db.batch();
+    fns.slice(i,i+400).forEach(f=>f(b));
+    await b.commit();
   }
 }
-function renderResultsBody(){ render(); }
+function isPending(type,id){ return state.pendingDelete && state.pendingDelete.type===type && state.pendingDelete.id===id; }
+function askDelete(type,id){ state.pendingDelete={type,id}; render(); }
+function chipRow(items, current, onPick){
+  const bar=el(`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;"></div>`);
+  items.forEach(([id,label,color])=>{
+    const on=current===id;
+    const chip=el(`<div class="chip ${on?'active':''}" style="flex:0 0 auto;${color?(on?`background:${color};border-color:${color};color:#0A0A0A;`:`border-color:${color};color:${color};`):''}">${esc(label)}</div>`);
+    chip.addEventListener('click', ()=>onPick(id));
+    bar.appendChild(chip);
+  });
+  return bar;
+}
+function kidChips(q){
+  return state.children.map(c=>{
+    const r=doneRec(c.id,q.id), col=childColor(c.id);
+    return `<span class="kid" style="color:${col};border-color:${col};${r?`background:${childColorBg(c.id)};`:'opacity:.55;'}">${esc(c.name)} ${r?'✓ '+formatDate(r.doneAt):'–'}</span>`;
+  }).join('');
+}
 
-// ---------- ROOT RENDER ----------
-function render(){
+// =====================================================================
+// PARENT: QUESTIONS TAB
+// =====================================================================
+function renderQuestions(){
   const app=document.getElementById('app');
-  app.innerHTML='';
-  if(!state.loaded){
-    app.appendChild(el(`<div class="empty">Loading…</div>`));
+  const wrap=el(`<div></div>`);
+  renderSubjectManager(wrap);
+  renderQuestionForm(wrap);
+  renderBulkImport(wrap);
+  renderQuestionList(wrap);
+  app.appendChild(wrap);
+}
+
+// ---- subjects: add / edit / delete ----
+function nextSubjectColor(){
+  const used=new Set(state.subjects.map(s=>s.color));
+  return SUBJ_COLORS.find(c=>!used.has(c)) || SUBJ_COLORS[state.subjects.length%SUBJ_COLORS.length];
+}
+function colorSwatches(current, onPick){
+  const row=el(`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>`);
+  SUBJ_COLORS.forEach(c=>{
+    const sw=el(`<span class="swatch ${c===current?'on':''}" style="background:${c};"></span>`);
+    sw.addEventListener('click', ()=>onPick(c));
+    row.appendChild(sw);
+  });
+  return row;
+}
+function renderSubjectManager(wrap){
+  wrap.appendChild(sectionHeader('q-subjects', `Subjects (${state.subjects.length})`));
+  if(collapsedSections['q-subjects']) return;
+  const card=el(`<div class="card" style="padding:14px 16px;"></div>`);
+  if(!state.subjects.length) card.appendChild(el(`<div class="mini" style="margin-bottom:10px;">No subjects yet — add one below.</div>`));
+  state.subjects.forEach(s=>{
+    const n=state.pq.filter(q=>q.subjectId===s.id).length;
+    if(state.editingSubject===s.id){
+      const d=state.subjectDraft;
+      const row=el(`<div class="subj-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+        <input type="text" value="${esc(d.name)}" placeholder="Subject name">
+        <div data-sw></div>
+        <div style="display:flex;gap:8px;"><button class="btn sm" data-save>Save</button><button class="btn secondary sm" data-cancel>Cancel</button></div>
+      </div>`);
+      row.querySelector('input').addEventListener('input', e=>{ d.name=e.target.value; });
+      row.querySelector('[data-sw]').appendChild(colorSwatches(d.color, c=>{ d.color=c; render(); }));
+      row.querySelector('[data-cancel]').addEventListener('click', ()=>{ state.editingSubject=null; render(); });
+      row.querySelector('[data-save]').addEventListener('click', async ()=>{
+        const name=d.name.trim(); if(!name) return;
+        state.editingSubject=null; render();
+        await db.collection('subjects').doc(s.id).set({name, color:d.color}, {merge:true});
+      });
+      card.appendChild(row);
+    } else {
+      const pend=isPending('subject',s.id);
+      const row=el(`<div class="subj-row">
+        <div style="flex:1;">${subjTag(s)} <span class="mini">${n} question${n===1?'':'s'}</span></div>
+        <span class="link" data-edit>edit</span>
+        <span class="link ${pend?'bad':''}" data-del>${pend?`confirm: delete subject + ${n} question${n===1?'':'s'}?`:'delete'}</span>
+      </div>`);
+      row.querySelector('[data-edit]').addEventListener('click', ()=>{ state.editingSubject=s.id; state.subjectDraft={name:s.name,color:s.color}; render(); });
+      row.querySelector('[data-del]').addEventListener('click', ()=>pend ? deleteSubject(s) : askDelete('subject',s.id));
+      card.appendChild(row);
+    }
+  });
+  const add=el(`<div style="display:flex;gap:8px;margin-top:12px;"><input type="text" id="new-subject" placeholder="New subject (e.g. History)" value="${esc(state.newSubjectName)}"><button class="btn" style="flex:0 0 auto;">Add</button></div>`);
+  add.querySelector('input').addEventListener('input', e=>{ state.newSubjectName=e.target.value; });
+  const doAdd=async ()=>{
+    const name=state.newSubjectName.trim(); if(!name) return;
+    if(state.subjects.some(s=>normText(s.name)===normText(name))){ alert('That subject already exists.'); return; }
+    const order=Math.max(0,...state.subjects.map(s=>s.order||0))+1;
+    const color=nextSubjectColor();
+    state.newSubjectName=''; render();
+    await db.collection('subjects').doc(uid()).set({name, color, order, createdAt:Date.now()});
+  };
+  add.querySelector('button').addEventListener('click', doAdd);
+  add.querySelector('input').addEventListener('keydown', e=>{ if(e.key==='Enter') doAdd(); });
+  card.appendChild(add);
+  wrap.appendChild(card);
+}
+async function deleteSubject(s){
+  state.pendingDelete=null; render();
+  const qs=state.pq.filter(q=>q.subjectId===s.id);
+  const ops=qs.map(q=>b=>b.delete(db.collection('pquestions').doc(q.id)));
+  ops.push(b=>b.delete(db.collection('subjects').doc(s.id)));
+  await batchWrite(ops);
+}
+
+// ---- add / edit a question ----
+function blankQForm(){ return {editId:null, subjectId:'', text:'', img:null, answerText:'', answerImg:null, due:'', createdAt:null, testId:null}; }
+let qForm=blankQForm();
+function startEditQuestion(q){
+  qForm={editId:q.id, subjectId:q.subjectId, text:q.text||'', img:q.img||null, answerText:q.answerText||'', answerImg:q.answerImg||null,
+    due:q.due||'', createdAt:q.createdAt||Date.now(), testId:q.testId||null};
+  state.qFormError=''; collapsedSections['q-form']=false; render();
+  const f=document.getElementById('qf-text'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'});
+}
+function cancelEditQuestion(){ qForm=blankQForm(); state.qFormError=''; render(); }
+async function saveQuestion(){
+  if(!state.subjects.length){ state.qFormError='Add a subject first.'; render(); return; }
+  const subjectId = qForm.subjectId && subjById(qForm.subjectId) ? qForm.subjectId : state.subjects[0].id;
+  if(!qForm.text.trim()){ state.qFormError='Add the question text.'; render(); return; }
+  const rec={subjectId, text:qForm.text.trim(), due:qForm.due||null, createdAt:qForm.editId?qForm.createdAt:Date.now(), testId:qForm.testId||null};
+  if(qForm.img) rec.img=qForm.img;
+  if(qForm.answerText.trim()) rec.answerText=qForm.answerText.trim();
+  if(qForm.answerImg) rec.answerImg=qForm.answerImg;
+  if(JSON.stringify(rec).length>900000){ state.qFormError='Images are too large together — remove one.'; render(); return; }
+  const id=qForm.editId||uid();
+  qForm=blankQForm(); state.qFormError=''; render();
+  await db.collection('pquestions').doc(id).set(rec);
+}
+function renderQuestionForm(wrap){
+  const editing=!!qForm.editId;
+  wrap.appendChild(sectionHeader('q-form', editing ? 'Editing a question' : 'Add a question'));
+  if(collapsedSections['q-form'] && !editing) return;
+  const card=el(`<div class="card" style="${editing?'border-left:5px solid var(--english);':''}">
+    ${editing?`<div class="mini" style="margin-bottom:10px;color:var(--english);font-weight:600;">EDITING EXISTING QUESTION${qForm.testId?' (it is part of a test)':''}</div>`:''}
+    <div class="row">
+      <div><label class="field" style="margin-top:0;">Subject</label>
+        <select id="qf-subject">${state.subjects.map(s=>`<option value="${s.id}" ${ (qForm.subjectId||state.subjects[0]?.id)===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
+      <div><label class="field" style="margin-top:0;">Due date (optional)</label>
+        <input type="date" id="qf-due" value="${esc(qForm.due)}"></div>
+    </div>
+    <label class="field">Question</label>
+    <textarea id="qf-text" style="min-height:110px;" placeholder="Type the question. For multiple choice, put the options in the text.">${esc(qForm.text)}</textarea>
+    <label class="field">Question image (optional)</label><div data-img></div>
+    <label class="field">Answer key — text (optional)</label>
+    <textarea id="qf-ans" style="min-height:70px;">${esc(qForm.answerText)}</textarea>
+    <label class="field">Answer key — image (optional)</label><div data-aimg></div>
+    <div style="margin-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <button class="btn" id="qf-save">${editing?'Save changes':'Add question'}</button>
+      ${editing?`<button class="btn secondary" id="qf-cancel">Cancel</button>`:''}
+      ${state.qFormError?`<span class="mini" style="color:var(--bad);">${esc(state.qFormError)}</span>`:''}
+    </div></div>`);
+  card.querySelector('#qf-subject').addEventListener('change', e=>{ qForm.subjectId=e.target.value; });
+  card.querySelector('#qf-due').addEventListener('change', e=>{ qForm.due=e.target.value; });
+  card.querySelector('#qf-text').addEventListener('input', e=>{ qForm.text=e.target.value; });
+  card.querySelector('#qf-ans').addEventListener('input', e=>{ qForm.answerText=e.target.value; });
+  card.querySelector('[data-img]').appendChild(imagePicker(()=>qForm.img, v=>{ qForm.img=v; }, 'Add photo'));
+  card.querySelector('[data-aimg]').appendChild(imagePicker(()=>qForm.answerImg, v=>{ qForm.answerImg=v; }, 'Add photo of answer key'));
+  card.querySelector('#qf-save').addEventListener('click', saveQuestion);
+  if(card.querySelector('#qf-cancel')) card.querySelector('#qf-cancel').addEventListener('click', cancelEditQuestion);
+  wrap.appendChild(card);
+}
+
+// ---- bulk import (questions, or a whole test) ----
+async function bulkImportQuestions(){
+  state.bulkMsg=''; state.bulkOk=false;
+  let data;
+  try{ data=JSON.parse(state.bulkText); }
+  catch(e){ state.bulkMsg="Could not read that — check it's valid JSON."; render(); return; }
+  let items, testMeta=null;
+  if(Array.isArray(data)) items=data;
+  else if(data && Array.isArray(data.questions)){ items=data.questions; testMeta=data.test||{}; }
+  else { state.bulkMsg='Expected a list [ ... ] of questions, or {"test":{...},"questions":[...]}.'; render(); return; }
+  const byName={}; state.subjects.forEach(s=>{ byName[normText(s.name)]=s; });
+  const seen=new Set(state.pq.map(q=>q.subjectId+'|'+normText(q.text)));
+  const clean=[]; let skipped=0, dup=0;
+  items.forEach(raw=>{
+    const sub=raw && byName[normText(raw.subject)];
+    const text=raw && (raw.text||raw.question||raw.prompt);
+    if(!sub || typeof text!=='string' || !text.trim()){ skipped++; return; }
+    const sig=sub.id+'|'+normText(text);
+    if(seen.has(sig)){ dup++; return; }
+    seen.add(sig);
+    const ans=raw.answer||raw.answerKey||raw.answerText;
+    clean.push({sub, text:text.trim(), answerText:typeof ans==='string'?ans.trim():'', due:/^\d{4}-\d{2}-\d{2}$/.test(raw.due||'')?raw.due:null});
+  });
+  const notes=[]; if(dup) notes.push(`${dup} duplicate${dup===1?'':'s'} skipped`); if(skipped) notes.push(`${skipped} invalid (unknown subject or no text) skipped`);
+  if(!clean.length){ state.bulkMsg='Nothing was added'+(notes.length?` — ${notes.join(', ')}`:'')+'.'; render(); return; }
+  const now=Date.now(), ids=clean.map(()=>uid()), ops=[];
+  let testId=null;
+  if(testMeta){
+    testId=uid();
+    const mins=Number(testMeta.timeLimitMins);
+    ops.push(b=>b.set(db.collection('ptests').doc(testId), {title:(testMeta.title||'Imported test').toString(), timeLimitMins:mins>0?mins:null,
+      due:/^\d{4}-\d{2}-\d{2}$/.test(testMeta.due||'')?testMeta.due:null, createdAt:now, questionIds:ids}));
+  }
+  clean.forEach((c,i)=>{
+    const rec={subjectId:c.sub.id, text:c.text, due:c.due, createdAt:now+i+1, testId};
+    if(c.answerText) rec.answerText=c.answerText;
+    ops.push(b=>b.set(db.collection('pquestions').doc(ids[i]), rec));
+  });
+  state.bulkText=''; state.bulkOk=true;
+  state.bulkMsg=`Added ${clean.length} question${clean.length===1?'':'s'}${testId?' as a new test':''}${notes.length?` (${notes.join(', ')})`:''}.`;
+  render();
+  await batchWrite(ops);
+}
+function renderBulkImport(wrap){
+  wrap.appendChild(sectionHeader('q-bulk','Bulk import (questions or a whole test)'));
+  if(collapsedSections['q-bulk']) return;
+  const card=el(`<div class="card">
+    <div class="mini" style="margin-bottom:8px;">Paste JSON from Claude. Subject must match an existing subject name. Put multiple-choice options inside <code>text</code>. <code>answer</code> and <code>due</code> (YYYY-MM-DD) are optional. For a whole test, wrap it as shown in the second example.</div>
+    <textarea id="qb-text" style="min-height:120px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","text":"Solve 3x + 2 = 11","answer":"x = 3","due":"2026-12-20"}]'>${esc(state.bulkText)}</textarea>
+    <div class="mini" style="margin-top:6px;font-family:var(--font-mono);">{"test":{"title":"Week 1","timeLimitMins":30,"due":"2026-12-20"},"questions":[ … ]}</div>
+    <div style="margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <button class="btn" id="qb-go">Import</button>
+      ${state.bulkMsg?`<span class="mini" style="color:${state.bulkOk?'var(--good)':'var(--bad)'};">${esc(state.bulkMsg)}</span>`:''}
+    </div></div>`);
+  card.querySelector('#qb-text').addEventListener('input', e=>{ state.bulkText=e.target.value; });
+  card.querySelector('#qb-go').addEventListener('click', bulkImportQuestions);
+  wrap.appendChild(card);
+}
+
+// ---- question list ----
+async function deleteQuestion(q){ state.pendingDelete=null; render(); await db.collection('pquestions').doc(q.id).delete(); }
+function renderQuestionList(wrap){
+  wrap.appendChild(el(`<h2 class="section-title">All questions (${state.pq.length})</h2>`));
+  wrap.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(s=>[s.id,s.name,s.color])], state.qFilter, id=>{ state.qFilter=id; render(); }));
+  wrap.appendChild(chipRow([['all','Everything'],['standalone','Standalone'],['test','In tests']], state.qScope, id=>{ state.qScope=id; render(); }));
+  if(!state.pq.length){ wrap.appendChild(el(`<div class="empty">No questions yet. Add one above or bulk import a batch.</div>`)); return; }
+  let any=false;
+  const groups=[...state.subjects, {id:'__none', name:'No subject', color:'#8A96A3'}];
+  groups.forEach(s=>{
+    if(state.qFilter!=='All' && state.qFilter!==s.id) return;
+    const list=state.pq.filter(q=>(s.id==='__none' ? !subjById(q.subjectId) : q.subjectId===s.id)
+      && (state.qScope==='all' || (state.qScope==='test' ? !!q.testId : !q.testId))).sort(cmpDue);
+    if(!list.length) return;
+    any=true;
+    wrap.appendChild(el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${list.length}</span></div>`));
+    list.forEach(q=>{
+      const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
+      const allDone = state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
+      const pill = !q.due ? '' : (allDone ? `<span class="pill due">Due ${esc(fmtShortDay(q.due))}</span>` : duePill(q.due));
+      const pend=isPending('question',q.id);
+      const card=el(`<div class="card qcard ${allDone?'':dueClass(q.due,false)}" style="border-left:5px solid ${s.color};padding:14px 16px;">
+        <div class="qhead">${subjTag(subjById(q.subjectId))}${pill}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
+          ${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
+        <div class="q-prompt q-clip">${esc(q.text)}</div>
+        <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtShortDay(ymd(new Date(q.createdAt||Date.now()))))}</div>
+        <div class="kids">${kidChips(q)}</div>
+        <div class="card-actions"><span class="link" data-edit>edit</span><span class="link ${pend?'bad':''}" data-del>${pend?'confirm remove?':'remove'}</span></div>
+      </div>`);
+      card.querySelector('.q-prompt').addEventListener('click', e=>e.currentTarget.classList.toggle('q-clip'));
+      card.querySelector('[data-edit]').addEventListener('click', ()=>startEditQuestion(q));
+      card.querySelector('[data-del]').addEventListener('click', ()=>pend ? deleteQuestion(q) : askDelete('question',q.id));
+      wrap.appendChild(card);
+    });
+  });
+  if(!any) wrap.appendChild(el(`<div class="empty">No questions match this filter.</div>`));
+}
+
+// =====================================================================
+// PARENT: TESTS TAB
+// =====================================================================
+function blankTForm(){ return {editId:null, title:'', timeLimitMins:30, due:'', ids:[], createdAt:null}; }
+let tForm=blankTForm();
+function startEditTest(t){
+  tForm={editId:t.id, title:t.title, timeLimitMins:t.timeLimitMins||'', due:t.due||'', ids:testQuestions(t).map(q=>q.id), createdAt:t.createdAt||Date.now()};
+  state.tFormError=''; collapsedSections['t-form']=false; render();
+  const f=document.getElementById('tf-title'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'});
+}
+function cancelEditTest(){ tForm=blankTForm(); state.tFormError=''; render(); }
+async function saveTest(){
+  if(!tForm.title.trim()){ state.tFormError='Give the test a title.'; render(); return; }
+  if(!tForm.ids.length){ state.tFormError='Pick at least one question.'; render(); return; }
+  const id=tForm.editId||uid();
+  const prev=state.pq.filter(q=>q.testId===id).map(q=>q.id);
+  const mins=Number(tForm.timeLimitMins);
+  const rec={title:tForm.title.trim(), timeLimitMins:mins>0?mins:null, due:tForm.due||null, createdAt:tForm.editId?tForm.createdAt:Date.now(), questionIds:tForm.ids.slice()};
+  const ops=[b=>b.set(db.collection('ptests').doc(id), rec)];
+  tForm.ids.forEach(qid=>{ if(!prev.includes(qid)) ops.push(b=>b.update(db.collection('pquestions').doc(qid), {testId:id})); });
+  prev.forEach(qid=>{ if(!tForm.ids.includes(qid)) ops.push(b=>b.update(db.collection('pquestions').doc(qid), {testId:null})); });
+  tForm=blankTForm(); state.tFormError=''; render();
+  await batchWrite(ops);
+}
+async function deleteTest(t){
+  state.pendingDelete=null; render();
+  const ops=state.pq.filter(q=>q.testId===t.id).map(q=>b=>b.update(db.collection('pquestions').doc(q.id), {testId:null}));
+  ops.push(b=>b.delete(db.collection('ptests').doc(t.id)));
+  await batchWrite(ops);
+}
+function renderTestsParent(){
+  const app=document.getElementById('app');
+  const wrap=el(`<div></div>`);
+  const editing=!!tForm.editId;
+  wrap.appendChild(sectionHeader('t-form', editing?'Editing a test':'Build a test'));
+  if(!collapsedSections['t-form'] || editing){
+    const candidates=state.pq.filter(q=>!q.testId || tForm.ids.includes(q.id)).sort((a,b)=>{
+      const sa=state.subjects.findIndex(s=>s.id===a.subjectId), sb=state.subjects.findIndex(s=>s.id===b.subjectId);
+      return (sa-sb) || cmpDue(a,b);
+    });
+    const card=el(`<div class="card" style="${editing?'border-left:5px solid var(--english);':''}">
+      <label class="field" style="margin-top:0;">Title</label><input type="text" id="tf-title" value="${esc(tForm.title)}" placeholder="e.g. Week 1 maths check">
+      <div class="row">
+        <div><label class="field">Time limit (minutes, blank = untimed)</label><input type="number" min="1" id="tf-mins" value="${esc(tForm.timeLimitMins)}"></div>
+        <div><label class="field">Due date (optional)</label><input type="date" id="tf-due" value="${esc(tForm.due)}"></div>
+      </div>
+      <label class="field">Questions (only standalone questions can be added — a question is in a test or standalone, never both)</label>
+      <div class="checkbox-list" id="tf-list"></div>
+      <div class="mini" id="tf-count" style="margin-top:6px;"></div>
+      <div style="margin-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <button class="btn" id="tf-save">${editing?'Save changes':'Create test'}</button>
+        ${editing?`<button class="btn secondary" id="tf-cancel">Cancel</button>`:''}
+        ${state.tFormError?`<span class="mini" style="color:var(--bad);">${esc(state.tFormError)}</span>`:''}
+      </div></div>`);
+    const list=card.querySelector('#tf-list');
+    const count=()=>{ card.querySelector('#tf-count').textContent=`${tForm.ids.length} selected`; };
+    if(!candidates.length) list.appendChild(el(`<div class="mini" style="padding:8px;">No standalone questions available. Add some on the Questions tab, or bulk import a whole test there.</div>`));
+    candidates.forEach(q=>{
+      const row=el(`<label class="checkbox-item"><input type="checkbox" ${tForm.ids.includes(q.id)?'checked':''} style="margin-top:3px;flex:0 0 auto;">
+        <span style="flex:1;">${subjTag(subjById(q.subjectId))} ${esc((q.text||'').slice(0,110))}${(q.text||'').length>110?'…':''}${q.due?` <span class="mini">· due ${esc(fmtShortDay(q.due))}</span>`:''}</span></label>`);
+      row.querySelector('input').addEventListener('change', e=>{
+        if(e.target.checked){ if(!tForm.ids.includes(q.id)) tForm.ids.push(q.id); } else tForm.ids=tForm.ids.filter(x=>x!==q.id);
+        count();
+      });
+      list.appendChild(row);
+    });
+    count();
+    card.querySelector('#tf-title').addEventListener('input', e=>{ tForm.title=e.target.value; });
+    card.querySelector('#tf-mins').addEventListener('input', e=>{ tForm.timeLimitMins=e.target.value; });
+    card.querySelector('#tf-due').addEventListener('change', e=>{ tForm.due=e.target.value; });
+    card.querySelector('#tf-save').addEventListener('click', saveTest);
+    if(card.querySelector('#tf-cancel')) card.querySelector('#tf-cancel').addEventListener('click', cancelEditTest);
+    wrap.appendChild(card);
+  }
+
+  wrap.appendChild(el(`<h2 class="section-title">Tests (${state.ptests.length})</h2>`));
+  if(!state.ptests.length) wrap.appendChild(el(`<div class="empty">No tests yet.</div>`));
+  state.ptests.slice().sort(cmpDue).forEach(t=>{
+    const qs=testQuestions(t);
+    const subs=[...new Set(qs.map(q=>q.subjectId))].map(id=>subjTag(subjById(id))).join('');
+    const finishedAll = state.children.length>0 && state.children.every(c=>{ const r=runRec(c.id,t.id); return r&&r.finishedAt; });
+    const pill = !t.due ? '' : (finishedAll ? `<span class="pill due">Due ${esc(fmtShortDay(t.due))}</span>` : duePill(t.due));
+    const kids=state.children.map(c=>{
+      const r=runRec(c.id,t.id), col=childColor(c.id);
+      let txt='not started';
+      if(r && r.finishedAt) txt=`finished · ${fmtDuration(r.timeTakenSec)} · ${r.doneCount}/${r.total} done${t.due?(r.onTime?' · on time':' · late'):''}`;
+      else if(r) txt='in progress';
+      return `<div class="mini" style="margin-top:3px;"><span style="color:${col};font-weight:600;">${esc(c.name)}</span> — ${esc(txt)}</div>`;
+    }).join('');
+    const pend=isPending('test',t.id);
+    const card=el(`<div class="card ${finishedAll?'':dueClass(t.due,false)}" style="padding:14px 16px;">
+      <div class="qhead">${subs}${pill}</div>
+      <div style="font-weight:600;margin:4px 0;">${esc(t.title)}</div>
+      <div class="mini">${qs.length} question${qs.length===1?'':'s'} · ${t.timeLimitMins?t.timeLimitMins+' min':'untimed'}</div>
+      ${kids}
+      <div class="card-actions"><span class="link" data-edit>edit</span><span class="link ${pend?'bad':''}" data-del>${pend?'confirm delete? (questions become standalone)':'delete'}</span></div>
+    </div>`);
+    card.querySelector('[data-edit]').addEventListener('click', ()=>startEditTest(t));
+    card.querySelector('[data-del]').addEventListener('click', ()=>pend ? deleteTest(t) : askDelete('test',t.id));
+    wrap.appendChild(card);
+  });
+  app.appendChild(wrap);
+}
+
+// =====================================================================
+// PARENT: RESULTS TAB  (per child · per day · per subject)
+// =====================================================================
+function renderResults(){
+  const app=document.getElementById('app');
+  app.appendChild(el(`<h2 class="section-title">Results</h2>`));
+  if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
+  if(!state.resultsChild || !state.children.some(c=>c.id===state.resultsChild)) state.resultsChild=state.children[0].id;
+  const cid=state.resultsChild;
+  app.appendChild(chipRow(state.children.map(c=>[c.id,c.name,childColor(c.id)]), cid, id=>{ state.resultsChild=id; state.resultsDays=14; render(); }));
+  const recs=state.done.filter(r=>r.childId===cid);
+  const runs=state.runs.filter(r=>r.childId===cid && r.finishedAt);
+  if(!recs.length && !runs.length){ app.appendChild(el(`<div class="empty">Nothing done yet. Results start fresh from the redesign.</div>`)); return; }
+  const late=recs.filter(r=>r.due && !r.onTime).length, onTime=recs.length-late;
+  app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late · ${runs.length} test${runs.length===1?'':'s'} finished</span></div>`));
+  const days={};
+  recs.forEach(r=>{ const d=r.doneDay||ymd(new Date(r.doneAt)); (days[d]=days[d]||{recs:[],runs:[]}).recs.push(r); });
+  runs.forEach(r=>{ const d=ymd(new Date(r.finishedAt)); (days[d]=days[d]||{recs:[],runs:[]}).runs.push(r); });
+  const keys=Object.keys(days).sort().reverse();
+  keys.slice(0,state.resultsDays).forEach(day=>{
+    const g=days[day];
+    app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">· ${g.recs.length} done${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}</span></div>`));
+    g.runs.forEach(r=>{
+      app.appendChild(el(`<div class="card" style="padding:10px 14px;"><span class="tag diff">Test</span> <strong>${esc(r.title||'Test')}</strong>
+        <div class="mini" style="margin-top:4px;">Time taken ${esc(fmtDuration(r.timeTakenSec))} · ${r.doneCount}/${r.total} questions done${r.due?` · ${r.onTime?'on time':'late'}`:''}</div></div>`));
+    });
+    const bySubj={};
+    g.recs.forEach(r=>{ const k=r.subjectName||'Other'; (bySubj[k]=bySubj[k]||[]).push(r); });
+    Object.keys(bySubj).sort((a,b)=>{
+      const ia=state.subjects.findIndex(s=>s.name===a), ib=state.subjects.findIndex(s=>s.name===b);
+      return (ia<0?99:ia)-(ib<0?99:ib);
+    }).forEach(name=>{
+      const list=bySubj[name].sort((a,b)=>a.doneAt-b.doneAt);
+      const sub=state.subjects.find(s=>s.name===name);
+      const col=sub?sub.color:'#8A96A3';
+      app.appendChild(el(`<div class="subj-head" style="color:${col};border-color:${col}55;font-size:0.95rem;">${esc(name)} <span class="mini">· ${list.length} done</span></div>`));
+      list.forEach(r=>{
+        const live=state.pq.find(q=>q.id===r.qid);
+        const hasOwn=!!(r.ownText||r.ownImg);
+        const open=state.expandedOwn.has(r.childId+'_'+r.qid);
+        const item=el(`<div class="card ritem" style="border-left:4px solid ${col};padding:12px 14px;">
+          <div class="q-prompt q-clip" style="margin:0 0 6px;">${esc(live?live.text:r.qText)}</div>
+          <div class="mini">Added ${esc(r.addedAt?formatDate(r.addedAt):'—')} · Done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''} ${r.testId?'<span class="tag diff">in a test</span>':''}</div>
+          ${hasOwn?`<div class="link" data-own style="margin-top:6px;display:inline-block;">${open?'hide':'view'} their answer</div>`:''}
+          ${hasOwn&&open?`<div class="solution-box" style="margin-top:8px;">${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="their answer">`:''}</div>`:''}
+        </div>`);
+        item.querySelector('.q-prompt').addEventListener('click', e=>e.currentTarget.classList.toggle('q-clip'));
+        const own=item.querySelector('[data-own]');
+        if(own) own.addEventListener('click', ()=>{ const k=r.childId+'_'+r.qid; state.expandedOwn.has(k)?state.expandedOwn.delete(k):state.expandedOwn.add(k); render(); });
+        app.appendChild(item);
+      });
+    });
+  });
+  if(keys.length>state.resultsDays){
+    const more=el(`<button class="btn secondary" style="margin-top:8px;">Show 14 more days</button>`);
+    more.addEventListener('click', ()=>{ state.resultsDays+=14; render(); });
+    app.appendChild(more);
+  }
+}
+
+// =====================================================================
+// PARENT: SETTINGS TAB
+// =====================================================================
+function renderSettings(){
+  const app=document.getElementById('app');
+  const wrap=el(`<div></div>`);
+  const manageKeys=[];
+  wrap.appendChild(expandCollapseBar(()=>manageKeys));
+
+  // ---- backup & restore ----
+  manageKeys.push('manage-backup');
+  wrap.appendChild(sectionHeader('manage-backup','Backup & restore'));
+  if(!collapsedSections['manage-backup']){
+    const dl=el(`<div class="card" style="padding:14px 16px;margin-bottom:12px;">
+      <div class="mini" style="font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Download a backup</div>
+      <div class="mini" style="margin-bottom:10px;">One JSON file with subjects, questions (including their images), tests, completions, test runs, children and every reference note.${state.backupDownloaded?' <strong style="color:var(--good);">✓ Downloaded this session.</strong>':''}</div>
+      <button class="btn secondary" id="bk-json">Download JSON backup</button></div>`);
+    dl.querySelector('#bk-json').addEventListener('click', ()=>{ exportFullBackupJson(); markBackupDone(); });
+    wrap.appendChild(dl);
+    renderRestoreCard(wrap);
+  }
+
+  // ---- backup reminders (unchanged) ----
+    manageKeys.push('manage-backupreminders');
+  wrap.appendChild(sectionHeader('manage-backupreminders', 'Backup reminders'));
+  if(!collapsedSections['manage-backupreminders']){
+  const bs = state.backupSettings || {mode:'monthly', dayOfMonth:1, intervalDays:14, lastBackupDate:null, backupDismissedDate:null};
+  const remCard=el(`<div class="card" style="padding:14px 16px;margin-bottom:20px;">
+    <div class="mini" style="margin-bottom:12px;">
+      ${bs.lastBackupDate ? `Last backup downloaded: <strong style="color:var(--ink);">${formatDate(new Date(bs.lastBackupDate+'T00:00:00').getTime())}</strong>.` : `No backup recorded yet.`}
+      A dismissible reminder banner appears at the top of the app when it's time. Either way, the "Download both now" button below grabs the full JSON backup — the real one, with children, questions, tests, notes, and every result — plus the reference PDF, together.
+    </div>
+    <label class="field">Remind me</label>
+    <div class="row" id="backup-mode-row" style="margin-bottom:12px;"></div>
+    <div id="backup-mode-detail"></div>
+  </div>`);
+  const modeRow = remCard.querySelector('#backup-mode-row');
+  modeRow.style.display='flex'; modeRow.style.gap='8px';
+  const modeDetail = remCard.querySelector('#backup-mode-detail');
+  [['monthly','Monthly'],['days','Every few days']].forEach(([id,label])=>{
+    const chip=el(`<div class="chip ${bs.mode===id?'active':''}" style="flex:0 0 auto;">${label}</div>`);
+    chip.addEventListener('click', ()=>{ if(bs.mode!==id) saveBackupSettings({mode:id}); });
+    modeRow.appendChild(chip);
+  });
+  if(bs.mode==='days'){
+    const daysWrap=el(`<div style="max-width:220px;">
+      <label class="field">Days since last backup</label>
+      <input type="number" min="1" max="365" id="backup-interval-input" value="${bs.intervalDays||14}">
+    </div>`);
+    daysWrap.querySelector('#backup-interval-input').addEventListener('change', (e)=>{
+      const v=Math.max(1, Math.min(365, parseInt(e.target.value,10)||14));
+      e.target.value=v;
+      saveBackupSettings({intervalDays:v});
+    });
+    modeDetail.appendChild(daysWrap);
+  } else {
+    const domWrap=el(`<div style="max-width:220px;">
+      <label class="field">Day of month</label>
+      <select id="backup-dom-input"></select>
+    </div>`);
+    const select=domWrap.querySelector('#backup-dom-input');
+    for(let d=1; d<=31; d++){
+      const opt=document.createElement('option');
+      opt.value=d; opt.textContent=d;
+      if((bs.dayOfMonth||1)===d) opt.selected=true;
+      select.appendChild(opt);
+    }
+    select.addEventListener('change', ()=>saveBackupSettings({dayOfMonth:parseInt(select.value,10)}));
+    modeDetail.appendChild(domWrap);
+  }
+  const manualBtn=el(`<button class="btn secondary" style="margin-top:14px;">Download both now</button>`);
+  manualBtn.addEventListener('click', (e)=>{
+    e.target.disabled=true; e.target.textContent='Downloading…';
+    triggerAllBackups();
+    setTimeout(()=>{ e.target.disabled=false; e.target.textContent='Download both now'; }, 1500);
+  });
+  remCard.appendChild(manualBtn);
+  wrap.appendChild(remCard);
+  }
+
+
+
+  // ---- children ----
+  manageKeys.push('manage-children');
+  wrap.appendChild(sectionHeader('manage-children', `Children (${state.children.length})`));
+  if(!collapsedSections['manage-children']){
+    const kids=el(`<div class="row" style="margin-bottom:20px;"></div>`);
+    state.children.forEach(c=>{ kids.appendChild(el(`<div class="card" style="flex:0 0 auto;padding:10px 16px;border-color:${childColor(c.id)};color:${childColor(c.id)};">${esc(c.name)}</div>`)); });
+    kids.appendChild(buildAddChildControl('card'));
+    wrap.appendChild(kids);
+  }
+
+  // ---- reference notes (unchanged) ----
+  renderReferenceManagement(wrap, manageKeys);
+
+  // ---- one-time clear old data ----
+  if(!state.appMeta.legacyCleared) renderClearOldData(wrap);
+  app.appendChild(wrap);
+}
+
+function renderRestoreCard(wrap){
+  const card=el(`<div class="card" style="padding:14px 16px;margin-bottom:20px;">
+    <div class="mini" style="font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Restore from backup</div>
+    <div class="mini" style="margin-bottom:10px;">Loads a Practice Hub JSON backup and writes everything in it back. It only adds or overwrites what is in the file — it never deletes anything already here. Older backups (before the redesign) also work.</div>
+    <input type="file" id="restore-file-input" accept="application/json,.json" style="display:none;">
+    <button class="btn secondary" id="restore-pick-btn">Choose backup file…</button>
+    <span class="mini" id="restore-status" style="margin-left:10px;"></span></div>`);
+  const status=card.querySelector('#restore-status');
+  const say=(t,c)=>{ status.textContent=t; status.style.color=c; };
+  card.querySelector('#restore-pick-btn').addEventListener('click', ()=>card.querySelector('#restore-file-input').click());
+  card.querySelector('#restore-file-input').addEventListener('change', async e=>{
+    const file=e.target.files[0]; if(!file) return;
+    try{
+      const data=JSON.parse(await file.text());
+      const v2 = data.version===2;
+      const plan = v2 ? [
+        ['children',data.children,'children'], ['subjects',data.subjects,'subjects'], ['questions',data.pquestions,'pquestions'],
+        ['tests',data.ptests,'ptests'], ['completions',data.completions,'completions'], ['test runs',data.testRuns,'testruns'],
+        ['reference notes',data.reference,'reference'],
+        ['old questions',data.legacy&&data.legacy.questions,'qbank'], ['old tests',data.legacy&&data.legacy.tests,'tests'], ['old results',data.legacy&&data.legacy.results,'results']
+      ] : [
+        ['children',data.children,'children'], ['old questions',data.questions,'qbank'], ['old tests',data.tests,'tests'],
+        ['reference notes',data.reference,'reference'], ['old results',data.results,'results']
+      ];
+      const active=plan.filter(p=>Array.isArray(p[1]) && p[1].length);
+      if(!active.length){ say('That file has no recognisable backup data.','var(--bad)'); e.target.value=''; return; }
+      const summary=active.map(p=>`${p[1].length} ${p[0]}`).join(', ');
+      if(!confirm(`Restore ${summary}?\n\nThis adds/overwrites those items — it won't delete anything currently here.`)){ e.target.value=''; return; }
+      say('Restoring…','var(--ink-soft)');
+      for(const [,arr,col] of active){
+        await batchWrite(arr.filter(x=>x&&x.id).map(x=>b=>{ const {id,...rest}=x; b.set(db.collection(col).doc(id), rest); }));
+      }
+      say('Restored: '+summary+'.','var(--good)');
+    }catch(err){
+      console.error('Restore failed', err);
+      say('Could not read that file — is it a Practice Hub backup JSON?','var(--bad)');
+    }
+    e.target.value='';
+  });
+  wrap.appendChild(card);
+}
+
+function renderClearOldData(wrap){
+  wrap.appendChild(sectionHeader('manage-clear','Clear old data (one-time)'));
+  if(collapsedSections['manage-clear']) return;
+  const unlocked=state.backupDownloaded;
+  const card=el(`<div class="card" style="border-left:5px solid var(--bad);padding:14px 16px;">
+    <div style="font-size:0.9rem;margin-bottom:8px;">Deletes the <strong>old</strong> questions (${state.lq.length}), tests (${state.lt.length}) and marked results (${state.lr.length}) from before the redesign. It does <strong>not</strong> touch Reference notes, children, subjects, the new questions or the Firebase config. After it runs, this button disappears.</div>
+    <div class="mini" style="margin-bottom:10px;">${unlocked?'<span style="color:var(--good);">✓ Backup downloaded — unlocked.</span>':'🔒 Locked until you download a JSON backup (Backup &amp; restore, above).'}</div>
+    <label class="field" style="margin-top:0;">Type CLEAR to confirm</label>
+    <input type="text" id="clr-text" autocomplete="off" autocapitalize="characters" ${unlocked?'':'disabled'} value="${esc(state.clearConfirmText)}" style="max-width:200px;">
+    <div style="margin-top:12px;"><button class="btn danger" id="clr-go" ${(unlocked&&state.clearConfirmText==='CLEAR'&&!state.clearBusy)?'':'disabled'}>${state.clearBusy?'Clearing…':'Clear old data'}</button></div></div>`);
+  const go=card.querySelector('#clr-go');
+  card.querySelector('#clr-text').addEventListener('input', e=>{ state.clearConfirmText=e.target.value; go.disabled=!(state.backupDownloaded && e.target.value==='CLEAR'); });
+  go.addEventListener('click', async ()=>{
+    if(!state.backupDownloaded || state.clearConfirmText!=='CLEAR') return;
+    state.clearBusy=true; render();
+    try{
+      for(const col of ['qbank','tests','results']){
+        const snap=await db.collection(col).get();
+        await batchWrite(snap.docs.map(d=>b=>b.delete(d.ref)));
+      }
+      await db.collection('meta').doc('appMeta').set({legacyCleared:true}, {merge:true});
+    }catch(err){ console.error('Clear failed', err); alert('Could not clear old data — nothing was marked as cleared. Try again.'); }
+    state.clearBusy=false; state.clearConfirmText=''; render();
+  });
+  wrap.appendChild(card);
+}
+
+
+// =====================================================================
+// CHILD: shared question card (used on Practice and inside a test)
+// =====================================================================
+function fmtClock(sec){
+  sec=Math.max(0,Math.round(sec));
+  const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
+}
+async function finishQuestion(q){
+  const cid=state.currentChild, d=state.doneOpen;
+  const now=Date.now(), sub=subjById(q.subjectId);
+  const rec={childId:cid, qid:q.id, subjectId:q.subjectId, subjectName:sub?sub.name:'', qText:(q.text||'').slice(0,200),
+    addedAt:q.createdAt||null, due:q.due||null, doneAt:now, doneDay:ymd(new Date(now)), testId:q.testId||null};
+  rec.onTime = q.due ? rec.doneDay<=q.due : true;
+  if(d && d.text && d.text.trim()) rec.ownText=d.text.trim();
+  if(d && d.img) rec.ownImg=d.img;
+  state.doneOpen=null;
+  state.keysOpen.add(q.id);                      // answer key is revealed only now, after Done
+  state.doneGroupOpen.add(q.subjectId);
+  state.doneMap[cid+'_'+q.id]=rec;               // optimistic, so the card flips immediately
+  render();
+  const el2=document.getElementById('q-'+q.id); if(el2) el2.scrollIntoView({block:'nearest'});
+  try{ await db.collection('completions').doc(cid+'_'+q.id).set(rec); }
+  catch(err){ console.error('save done failed', err); delete state.doneMap[cid+'_'+q.id]; alert('Could not save — check your connection and tap Done again.'); render(); }
+}
+function answerKeyBlock(q){
+  if(!(q.answerText||q.answerImg)) return `<div class="mini" style="margin-top:10px;">No answer key for this question.</div>`;
+  const open=state.keysOpen.has(q.id);
+  const box=el(`<div style="margin-top:10px;"><span class="link" data-k>${open?'Hide':'Show'} answer key</span>
+    ${open?`<div class="solution-box"><div class="lbl">Answer key</div>${q.answerText?`<div style="white-space:pre-wrap;">${esc(q.answerText)}</div>`:''}${q.answerImg?`<img class="qimg" src="${q.answerImg}" data-zoom alt="answer key">`:''}</div>`:''}</div>`);
+  box.querySelector('[data-k]').addEventListener('click', ()=>{ open?state.keysOpen.delete(q.id):state.keysOpen.add(q.id); render(); });
+  return box;
+}
+function donePanel(q){
+  const d=state.doneOpen;
+  const p=el(`<div class="done-panel">
+    <label class="field" style="margin-top:0;">Your answer (optional)</label>
+    <textarea style="min-height:70px;" placeholder="Type your answer, or attach a photo…">${esc(d.text)}</textarea>
+    <div data-img style="margin-top:8px;"></div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" data-ok>Confirm done</button><button class="btn secondary" data-no>Cancel</button></div></div>`);
+  p.querySelector('textarea').addEventListener('input', e=>{ d.text=e.target.value; });
+  p.querySelector('[data-img]').appendChild(imagePicker(()=>d.img, v=>{ d.img=v; }, 'Photo of my answer'));
+  p.querySelector('[data-ok]').addEventListener('click', ()=>finishQuestion(q));
+  p.querySelector('[data-no]').addEventListener('click', ()=>{ state.doneOpen=null; render(); });
+  return p;
+}
+function questionItem(q, opts){
+  opts=opts||{};
+  const cid=state.currentChild, rec=doneRec(cid,q.id), sub=subjById(q.subjectId);
+  const card=el(`<div class="card qcard ${dueClass(q.due,!!rec)}" id="q-${q.id}" style="border-left:5px solid ${sub?sub.color:'var(--line)'};">
+    <div class="qhead">${opts.label?`<span class="tag diff">${esc(opts.label)}</span>`:''}${subjTag(sub)}${q.due?duePill(q.due, rec?rec.doneAt:null):''}</div>
+    <div class="q-prompt">${esc(q.text)}</div>${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image">`:''}
+    <div data-act></div></div>`);
+  const act=card.querySelector('[data-act]');
+  if(rec){
+    act.appendChild(el(`<div class="mini" style="color:var(--good);font-weight:600;">✓ Done ${esc(fmtDT(rec.doneAt))}</div>`));
+    if(rec.ownText||rec.ownImg) act.appendChild(el(`<div class="own"><div class="lbl">Your answer</div>${rec.ownText?`<div style="white-space:pre-wrap;">${esc(rec.ownText)}</div>`:''}${rec.ownImg?`<img class="qimg" src="${rec.ownImg}" data-zoom alt="your answer">`:''}</div>`));
+    act.appendChild(answerKeyBlock(q));
+  } else if(opts.readOnly){
+    act.appendChild(el(`<div class="mini">Not done.</div>`));
+  } else if(state.doneOpen && state.doneOpen.qid===q.id){
+    act.appendChild(donePanel(q));
+  } else {
+    const b=el(`<button class="btn" style="margin-top:6px;">Done</button>`);
+    b.addEventListener('click', ()=>{ state.doneOpen={qid:q.id, text:'', img:null}; render(); const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({block:'center'}); });
+    act.appendChild(b);
+  }
+  return card;
+}
+
+// =====================================================================
+// CHILD: PRACTICE TAB
+// =====================================================================
+function openTestsFor(cid){
+  return state.ptests.filter(t=>{ const r=runRec(cid,t.id); return testQuestions(t).length>0 && !(r && r.finishedAt); });
+}
+function renderPractice(){
+  const app=document.getElementById('app');
+  const cid=state.currentChild;
+  const standalone=state.pq.filter(q=>!q.testId);
+  const openQ=standalone.filter(q=>!doneRec(cid,q.id)).sort(cmpDue);
+  const openT=openTestsFor(cid).sort(cmpDue);
+  const total=openQ.length+openT.length;
+
+  // ---- top: count + list of what is still open ----
+  const sum=el(`<div class="card summary">
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;"><span class="big">${total}</span>
+      <span>to do — ${openQ.length} question${openQ.length===1?'':'s'} · ${openT.length} test${openT.length===1?'':'s'}</span></div>
+    <div data-list style="margin-top:10px;"></div></div>`);
+  const list=sum.querySelector('[data-list]');
+  if(!total) list.appendChild(el(`<div class="mini" style="color:var(--good);">All caught up ✓</div>`));
+  openT.forEach(t=>{
+    const r=runRec(cid,t.id);
+    const row=el(`<div class="sum-row link-row"><span class="tag diff">Test</span><span class="sum-text">${esc(t.title)}${r?' <span class="mini">(in progress)</span>':''}</span>${t.due?duePill(t.due):''}<span class="mini">Open ›</span></div>`);
+    row.addEventListener('click', ()=>setTab('tests'));
+    list.appendChild(row);
+  });
+  const shown=state.openListAll ? openQ : openQ.slice(0,6);
+  shown.forEach(q=>{
+    const row=el(`<div class="sum-row link-row">${subjTag(subjById(q.subjectId))}<span class="sum-text">${esc((q.text||'').replace(/\s+/g,' ').slice(0,70))}${(q.text||'').length>70?'…':''}</span>${q.due?duePill(q.due):''}</div>`);
+    row.addEventListener('click', ()=>{
+      if(state.practiceFilter!=='All' && state.practiceFilter!==q.subjectId){ state.practiceFilter='All'; render(); }
+      const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({behavior:'smooth', block:'center'});
+    });
+    list.appendChild(row);
+  });
+  if(openQ.length>6){
+    const more=el(`<div class="link" style="margin-top:6px;display:inline-block;">${state.openListAll?'Show fewer':`Show all ${openQ.length}`}</div>`);
+    more.addEventListener('click', ()=>{ state.openListAll=!state.openListAll; render(); });
+    list.appendChild(more);
+  }
+  app.appendChild(sum);
+
+  // ---- filter + one section per subject ----
+  app.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(s=>[s.id,s.name,s.color])], state.practiceFilter, id=>{ state.practiceFilter=id; render(); }));
+  if(!state.subjects.length) app.appendChild(el(`<div class="empty">No subjects set up yet — ask a parent to add some.</div>`));
+  state.subjects.forEach(s=>{
+    if(state.practiceFilter!=='All' && state.practiceFilter!==s.id) return;
+    const open=openQ.filter(q=>q.subjectId===s.id);
+    const done=standalone.filter(q=>q.subjectId===s.id && doneRec(cid,q.id)).sort((a,b)=>doneRec(cid,b.id).doneAt-doneRec(cid,a.id).doneAt);
+    app.appendChild(el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${open.length} open</span></div>`));
+    if(!open.length) app.appendChild(el(`<div class="empty" style="padding:14px;">${done.length?'Nothing open here ✓':'No questions in this subject yet.'}</div>`));
+    open.forEach(q=>app.appendChild(questionItem(q)));
+    if(done.length){
+      const isOpen=state.doneGroupOpen.has(s.id);
+      const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">▾</span> Done (${done.length})</div>`);
+      head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(s.id):state.doneGroupOpen.add(s.id); render(); });
+      app.appendChild(head);
+      if(isOpen) done.forEach(q=>app.appendChild(questionItem(q)));
+    }
+  });
+}
+
+// =====================================================================
+// CHILD: TESTS TAB
+// =====================================================================
+async function startTest(t){
+  const cid=state.currentChild, key=cid+'_'+t.id;
+  let r=state.runMap[key];
+  if(!r){
+    r={childId:cid, testId:t.id, title:t.title, startedAt:Date.now(), finishedAt:null, total:testQuestions(t).length, due:t.due||null, timeLimitMins:t.timeLimitMins||null};
+    state.runMap[key]=r;
+    state.activeRun=t.id; render(); window.scrollTo(0,0);
+    try{ await db.collection('testruns').doc(key).set(r); }catch(err){ console.error('start test failed', err); }
     return;
   }
-  app.appendChild(el(`
-    <header class="top">
-      <h1>Practice Hub</h1>
-      <div class="tagline">extension practice · year 8 → hsc</div>
-    </header>`));
+  state.activeRun=t.id; render(); window.scrollTo(0,0);
+}
+async function finishTest(t){
+  const cid=state.currentChild, key=cid+'_'+t.id, r=state.runMap[key];
+  if(!r) return;
+  const qs=testQuestions(t), doneCount=qs.filter(q=>doneRec(cid,q.id)).length;
+  if(doneCount<qs.length && !confirm(`${qs.length-doneCount} question${qs.length-doneCount===1?'':'s'} not done yet. Finish the test anyway?`)) return;
+  const now=Date.now();
+  const upd={finishedAt:now, timeTakenSec:Math.round((now-r.startedAt)/1000), doneCount, total:qs.length, onTime:t.due?ymd(new Date(now))<=t.due:true};
+  Object.assign(r,upd);
+  render(); window.scrollTo(0,0);
+  try{ await db.collection('testruns').doc(key).set(upd,{merge:true}); }catch(err){ console.error('finish test failed', err); }
+}
+function renderTestsChild(){
+  const app=document.getElementById('app');
+  if(state.activeRun){ renderRun(state.activeRun); return; }
+  const cid=state.currentChild;
+  app.appendChild(el(`<h2 class="section-title">Tests</h2>`));
+  const all=state.ptests.filter(t=>testQuestions(t).length>0);
+  if(!all.length){ app.appendChild(el(`<div class="empty">No tests yet.</div>`)); return; }
+  const todo=all.filter(t=>{ const r=runRec(cid,t.id); return !(r&&r.finishedAt); }).sort(cmpDue);
+  const fin=all.filter(t=>{ const r=runRec(cid,t.id); return r&&r.finishedAt; }).sort((a,b)=>runRec(cid,b.id).finishedAt-runRec(cid,a.id).finishedAt);
+  const card=(t)=>{
+    const r=runRec(cid,t.id), finished=r&&r.finishedAt, qs=testQuestions(t);
+    const subs=[...new Set(qs.map(q=>q.subjectId))].map(id=>subjTag(subjById(id))).join('');
+    const c=el(`<div class="card ${finished?'':dueClass(t.due,false)}" style="padding:14px 16px;">
+      <div class="qhead">${subs}${t.due?duePill(t.due, finished?r.finishedAt:null):''}</div>
+      <div style="font-weight:600;margin:4px 0;">${esc(t.title)}</div>
+      <div class="mini">${qs.length} question${qs.length===1?'':'s'} · ${t.timeLimitMins?t.timeLimitMins+' min':'untimed'}</div>
+      ${finished?`<div class="mini" style="margin-top:6px;color:var(--good);">✓ Finished ${esc(fmtDT(r.finishedAt))} · took ${esc(fmtDuration(r.timeTakenSec))} · ${r.doneCount}/${r.total} done</div>`:''}
+      <button class="btn ${finished?'secondary':''}" style="margin-top:10px;">${finished?'Review':(r?'Resume test':'Start test')}</button></div>`);
+    c.querySelector('button').addEventListener('click', ()=>startTest(t));
+    return c;
+  };
+  app.appendChild(el(`<div class="subj-head" style="font-size:0.95rem;">To do <span class="mini">· ${todo.length}</span></div>`));
+  if(!todo.length) app.appendChild(el(`<div class="empty" style="padding:14px;">No open tests ✓</div>`));
+  todo.forEach(t=>app.appendChild(card(t)));
+  if(fin.length){
+    app.appendChild(el(`<div class="subj-head" style="font-size:0.95rem;">Finished <span class="mini">· ${fin.length}</span></div>`));
+    fin.forEach(t=>app.appendChild(card(t)));
+  }
+}
+function renderRun(testId){
+  const app=document.getElementById('app');
+  const cid=state.currentChild, t=state.ptests.find(x=>x.id===testId), r=t&&runRec(cid,testId);
+  if(!t || !r){ state.activeRun=null; renderTestsChild(); return; }
+  const finished=!!r.finishedAt, qs=testQuestions(t);
+  const back=el(`<div class="link" style="margin-bottom:10px;display:inline-block;">‹ All tests</div>`);
+  back.addEventListener('click', ()=>{ state.activeRun=null; state.doneOpen=null; render(); window.scrollTo(0,0); });
+  app.appendChild(back);
+  app.appendChild(el(`<h2 class="section-title" style="margin-top:6px;">${esc(t.title)}</h2>`));
+  if(finished){
+    app.appendChild(el(`<div class="card" style="padding:12px 16px;"><strong style="color:var(--good);">Test finished</strong>
+      <div class="mini" style="margin-top:4px;">Time taken ${esc(fmtDuration(r.timeTakenSec))} · ${r.doneCount}/${r.total} questions done${t.due?(r.onTime?' · on time':' · late'):''}</div></div>`));
+  } else {
+    app.appendChild(el(`<div class="timer" id="run-timer">…</div>`));
+    const limit=r.timeLimitMins||t.timeLimitMins||0;
+    const tick=()=>{
+      const node=document.getElementById('run-timer'); if(!node){ clearInterval(window._tick); return; }
+      const elapsed=Math.floor((Date.now()-r.startedAt)/1000);
+      if(limit){ const left=limit*60-elapsed; node.textContent=left>=0?fmtClock(left)+' left':'+'+fmtClock(-left)+' over'; node.classList.toggle('low', left<=60); }
+      else node.textContent=fmtClock(elapsed)+' elapsed';
+    };
+    tick(); window._tick=setInterval(tick,1000);
+  }
+  qs.forEach((q,i)=>app.appendChild(questionItem(q,{label:'Q'+(i+1), readOnly:finished})));
+  if(!finished){
+    const nDone=qs.filter(q=>doneRec(cid,q.id)).length;
+    const fin=el(`<div class="card" style="padding:14px 16px;"><div class="mini" style="margin-bottom:10px;">${nDone}/${qs.length} questions done</div><button class="btn ${nDone===qs.length?'':'secondary'}">Finish test</button></div>`);
+    fin.querySelector('button').addEventListener('click', ()=>finishTest(t));
+    app.appendChild(fin);
+  }
+}
 
-  const backupBanner = renderBackupBanner();
-  if(backupBanner) app.appendChild(backupBanner);
-  const inactivityBanner = renderInactivityBannerCombined();
-  if(inactivityBanner) app.appendChild(inactivityBanner);
+// =====================================================================
+// WHO'S USING THIS PHONE?  (child picker remembers the last child; parent mode)
+// =====================================================================
+function renderPicker(){
+  const app=document.getElementById('app');
+  app.appendChild(el(`<h2 class="section-title">Who's using this phone?</h2>`));
+  const grid=el(`<div class="pick-grid"></div>`);
+  state.children.forEach(c=>{
+    const col=childColor(c.id);
+    const b=el(`<button class="pick" style="border-color:${col};color:${col};background:${childColorBg(c.id)};">${esc(c.name)}</button>`);
+    b.addEventListener('click', ()=>setRole('child', c.id));
+    grid.appendChild(b);
+  });
+  const p=el(`<button class="pick parent">Parent</button>`);
+  p.addEventListener('click', ()=>setRole('parent'));
+  grid.appendChild(p);
+  app.appendChild(grid);
+  if(!state.children.length){
+    app.appendChild(el(`<div class="mini" style="margin:16px 0 8px;">No children added yet. Add a name to get started:</div>`));
+    app.appendChild(buildAddChildControl('card'));
+  }
+  if(state.role){
+    const cancel=el(`<div class="link" style="margin-top:18px;display:inline-block;">Cancel</div>`);
+    cancel.addEventListener('click', ()=>{ state.picking=false; render(); });
+    app.appendChild(cancel);
+  }
+}
 
+// =====================================================================
+// MAIN RENDER
+// =====================================================================
+function render(){
+  const app=document.getElementById('app');
+  if(window._tick){ clearInterval(window._tick); window._tick=null; }
+  const sy=window.scrollY;
+  app.innerHTML='';
+  if(!state.loaded){ app.appendChild(el(`<div class="empty">Loading…</div>`)); return; }
+  maybeSeedSubjects();
+
+  const childOk = state.role==='child' && state.children.some(c=>c.id===state.currentChild);
+  const needPick = !state.role || state.picking || (state.role==='child' && !childOk);
+  let who='';
+  if(!needPick){
+    who = state.role==='parent' ? `<span class="whoami" id="whoami">Parent · switch</span>`
+      : `<span class="whoami" id="whoami" style="color:${childColor(state.currentChild)};border-color:${childColor(state.currentChild)};">${esc((state.children.find(c=>c.id===state.currentChild)||{}).name||'')} · switch</span>`;
+  }
+  const header=el(`<header class="top"><h1>Practice Hub</h1>${who||`<div class="tagline">extension practice · year 8 → hsc</div>`}</header>`);
+  const w=header.querySelector('#whoami');
+  if(w) w.addEventListener('click', ()=>{ state.picking=true; render(); window.scrollTo(0,0); });
+  app.appendChild(header);
+
+  if(needPick){ renderPicker(); return; }
+
+  if(state.role==='parent'){
+    const banner=renderBackupBanner(); if(banner) app.appendChild(banner);
+  }
+  const tabs = state.role==='parent' ? PARENT_TABS : CHILD_TABS;
+  if(!tabs.some(t=>t[0]===state.tab)) state.tab=defaultTabFor(state.role);
   const nav=el(`<nav class="tabs"></nav>`);
-  [['practice','Practice'],['results','Questions'],['reference','Reference'],['manage','Manage']].forEach(([id,label])=>{
+  tabs.forEach(([id,label])=>{
     const b=el(`<button class="${state.tab===id?'active':''}">${label}</button>`);
     b.addEventListener('click', ()=>setTab(id));
     nav.appendChild(b);
   });
   app.appendChild(nav);
 
-  if(state.tab!=='manage' && state.tab!=='reference'){
-    const bar=el(`<div class="child-bar"><span class="label">Student</span></div>`);
-    state.children.forEach(c=>{
-      const active = state.currentChild===c.id;
-      const col = childColor(c.id), colBg = childColorBg(c.id);
-      const chip=el(`<div class="chip ${active?'active':''}" style="${active?`background:${col};border-color:${col};color:#0A0A0A;`:`border-color:${col};color:${col};background:${colBg};`}">${esc(c.name)}</div>`);
-      chip.addEventListener('click', ()=>{ state.currentChild=c.id; setRememberedChild(c.id); state.activeAttempt=null; render(); });
-      bar.appendChild(chip);
-    });
-    bar.appendChild(buildAddChildControl('chip'));
-    app.appendChild(bar);
+  if(state.role==='child'){
+    if(state.tab==='practice') renderPractice();
+    else if(state.tab==='tests') renderTestsChild();
+    else renderReference();
+  } else {
+    if(state.tab==='questions') renderQuestions();
+    else if(state.tab==='tests') renderTestsParent();
+    else if(state.tab==='results') renderResults();
+    else if(state.tab==='settings') renderSettings();
+    else renderReference();
   }
-
-  if(state.tab==='practice') renderPractice();
-  else if(state.tab==='results') renderResults();
-  else if(state.tab==='reference') renderReference();
-  else if(state.tab==='manage') renderManage();
+  window.scrollTo(0,sy);
 }
 
 let listenersStarted=false;
@@ -2509,6 +2063,7 @@ auth.signInAnonymously().catch(err=>{
   console.error('Anonymous sign-in failed', err);
   render(); // still render the (empty/loading) shell so the page isn't blank on failure
 });
+
 </script>
 </body>
 </html>
