@@ -1405,6 +1405,8 @@ function renderQuestionList(wrap){
         <div class="qhead">${subjTag(subjById(q.subjectId))}${pill}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
           ${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
         <div class="q-prompt q-clip">${esc(q.text)}</div>
+        ${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image" style="max-height:180px;">`:''}
+        ${q.answerImg?`<div class="mini">Answer key image (tap to enlarge)</div><img class="qimg" src="${q.answerImg}" data-zoom alt="answer key image" style="max-height:120px;">`:''}
         <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtShortDay(ymd(new Date(q.createdAt||Date.now()))))}</div>
         <div class="kids">${kidChips(q)}</div>
         <div class="card-actions"><span class="link" data-edit>edit</span><span class="link ${pend?'bad':''}" data-del>${pend?'confirm remove?':'remove'}</span></div>
