@@ -7,7 +7,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap');
 
@@ -596,6 +595,7 @@ function svgStringToPng(svgString){
 // avoids both failure modes and works the same in standalone mode, a bookmark,
 // or a normal tab.
 async function downloadReferencePdf(btn){
+  if(!window.jspdf){ await ensureJsPdf(); }
   if(!window.jspdf){
     alert('Could not build the PDF — the PDF library failed to load. Check your connection and try again.');
     return;
@@ -918,7 +918,18 @@ const loadedFlags = {children:false, subjects:false, pq:false, ptests:false, don
   reference:false, backupSettings:false, appMeta:false, lq:false, lt:false, lr:false};
 function markLoaded(key){
   loadedFlags[key]=true;
-  if(Object.values(loadedFlags).every(Boolean)) state.loaded=true;
+  // legacy collections (lq/lt/lr) only matter for backup / Clear old data, so never hold up the app for them
+  const need=Object.keys(loadedFlags).filter(k=>!['lq','lt','lr'].includes(k));
+  if(need.every(k=>loadedFlags[k])) state.loaded=true;
+}
+function ensureJsPdf(){
+  return new Promise(resolve=>{
+    if(window.jspdf) return resolve();
+    const sc=document.createElement('script');
+    sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    sc.onload=()=>resolve(); sc.onerror=()=>resolve();
+    document.head.appendChild(sc);
+  });
 }
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
@@ -2094,7 +2105,11 @@ function render(){
   if(window._tick){ clearInterval(window._tick); window._tick=null; }
   const sy=window.scrollY;
   app.innerHTML='';
-  if(!state.loaded){ app.appendChild(el(`<div class="empty">Loading…</div>`)); return; }
+  if(!state.loaded){
+    app.appendChild(el(`<div class="empty">Loading…<div id="slow-load" style="display:none;margin-top:12px;"><div class="mini" style="margin-bottom:8px;">Taking longer than usual — check your connection.</div><button class="btn secondary" onclick="location.reload()">Reload</button></div></div>`));
+    setTimeout(()=>{ const n=document.getElementById('slow-load'); if(n) n.style.display='block'; }, 6000);
+    return;
+  }
   maybeSeedSubjects();
 
   const childOk = state.role==='child' && state.children.some(c=>c.id===state.currentChild);
