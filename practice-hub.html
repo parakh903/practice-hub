@@ -974,6 +974,7 @@ function setRole(role, childId){
 function ymd(d){ const x=d||new Date(); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); }
 function today(){ return ymd(new Date()); }
 function dayDiff(a,b){ return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/86400000); }
+function fmtDueDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}); }
 function fmtShortDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'}); }
 function fmtDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}); }
 function fmtTime(ts){ return new Date(ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
@@ -990,10 +991,10 @@ function dueInfo(due, doneAt){
     return {cls:late?'late':'ontime', label:late?'Done late':'Done on time'};
   }
   const d=dayDiff(today(),due);
-  if(d<0) return {cls:'overdue', label:`Overdue · was due ${fmtShortDay(due)}`};
-  if(d===0) return {cls:'soon', label:'Due today'};
-  if(d===1) return {cls:'soon', label:'Due tomorrow'};
-  return {cls:'due', label:`Due ${fmtShortDay(due)}`};
+  if(d<0) return {cls:'overdue', label:`Overdue · was due ${fmtDueDay(due)}`};
+  if(d===0) return {cls:'soon', label:`Due today · ${new Date(due+'T00:00:00').toLocaleDateString(undefined,{weekday:'short'})}`};
+  if(d===1) return {cls:'soon', label:`Due tomorrow · ${new Date(due+'T00:00:00').toLocaleDateString(undefined,{weekday:'short'})}`};
+  return {cls:'due', label:`Due ${fmtDueDay(due)}`};
 }
 function duePill(due, doneAt){ const i=dueInfo(due,doneAt); return i?`<span class="pill ${i.cls}">${esc(i.label)}</span>`:''; }
 function dueClass(due, isDone){ if(isDone||!due) return ''; const i=dueInfo(due,null); return i&&(i.cls==='overdue'||i.cls==='soon') ? i.cls : ''; }
@@ -1420,7 +1421,7 @@ function renderQuestionList(wrap){
     const mkCard=q=>{
       const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
       const allDone = state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
-      const pill = !q.due ? '' : (allDone ? `<span class="pill due">Due ${esc(fmtShortDay(q.due))}</span>` : duePill(q.due));
+      const pill = !q.due ? '' : (allDone ? `<span class="pill due">Due ${esc(fmtDueDay(q.due))}</span>` : duePill(q.due));
       const pend=isPending('question',q.id);
       const card=el(`<div class="card qcard ${allDone?'':dueClass(q.due,false)}" style="border-left:5px solid ${s.color};padding:14px 16px;">
         <div class="qhead">${subjTag(subjById(q.subjectId))}${pill}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
@@ -1509,7 +1510,7 @@ function renderTestsParent(){
     if(!candidates.length) list.appendChild(el(`<div class="mini" style="padding:8px;">No standalone questions available. Add some on the Questions tab, or bulk import a whole test there.</div>`));
     candidates.forEach(q=>{
       const row=el(`<label class="checkbox-item"><input type="checkbox" ${tForm.ids.includes(q.id)?'checked':''} style="margin-top:3px;flex:0 0 auto;">
-        <span style="flex:1;">${subjTag(subjById(q.subjectId))} ${esc((q.text||'').slice(0,110))}${(q.text||'').length>110?'…':''}${q.due?` <span class="mini">· due ${esc(fmtShortDay(q.due))}</span>`:''}</span></label>`);
+        <span style="flex:1;">${subjTag(subjById(q.subjectId))} ${esc((q.text||'').slice(0,110))}${(q.text||'').length>110?'…':''}${q.due?` <span class="mini">· due ${esc(fmtDueDay(q.due))}</span>`:''}</span></label>`);
       row.querySelector('input').addEventListener('change', e=>{
         if(e.target.checked){ if(!tForm.ids.includes(q.id)) tForm.ids.push(q.id); } else tForm.ids=tForm.ids.filter(x=>x!==q.id);
         count();
@@ -1531,7 +1532,7 @@ function renderTestsParent(){
     const qs=testQuestions(t);
     const subs=[...new Set(qs.map(q=>q.subjectId))].map(id=>subjTag(subjById(id))).join('');
     const finishedAll = state.children.length>0 && state.children.every(c=>{ const r=runRec(c.id,t.id); return r&&r.finishedAt; });
-    const pill = !t.due ? '' : (finishedAll ? `<span class="pill due">Due ${esc(fmtShortDay(t.due))}</span>` : duePill(t.due));
+    const pill = !t.due ? '' : (finishedAll ? `<span class="pill due">Due ${esc(fmtDueDay(t.due))}</span>` : duePill(t.due));
     const kids=state.children.map(c=>{
       const r=runRec(c.id,t.id), col=childColor(c.id);
       let txt='not started';
