@@ -1545,8 +1545,11 @@ function renderResults(){
   const cid=state.resultsChild, isAll=cid==='all';
   const kidTag=id=>{ const c=state.children.find(x=>x.id===id); if(!c) return ''; const col=childColor(id); return `<span class="kid" style="color:${col};border-color:${col};">${esc(c.name)}</span> `; };
   app.appendChild(chipRow([['all', `${state.children.length===2?'Both':'Everyone'} · ${state.done.length}`], ...state.children.map(c=>[c.id, `${c.name} · ${state.done.filter(r=>r.childId===c.id).length}`, childColor(c.id)])], cid, id=>{ state.resultsChild=id; state.resultsPicked=true; state.resultsDays=14; render(); }));
-  const recs=state.done.filter(r=>isAll||r.childId===cid);
-  const runs=state.runs.filter(r=>(isAll||r.childId===cid) && r.finishedAt);
+  if(state.resultsSubject!=='All' && !state.subjects.some(x=>x.id===state.resultsSubject)) state.resultsSubject='All';
+  const subjF=state.resultsSubject||'All';
+  app.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(x=>[x.id,x.name,x.color])], subjF, id=>{ state.resultsSubject=id; state.resultsDays=14; render(); }));
+  const recs=state.done.filter(r=>(isAll||r.childId===cid) && (subjF==='All'||r.subjectId===subjF));
+  const runs=state.runs.filter(r=>(isAll||r.childId===cid) && r.finishedAt && subjF==='All');   // tests are mixed-subject, so shown only under All subjects
   if(!recs.length && !runs.length){ app.appendChild(el(`<div class="empty">Nothing done yet. Results start fresh from the redesign.</div>`)); return; }
   const late=recs.filter(r=>r.due && !r.onTime).length, onTime=recs.length-late;
   app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late · ${runs.length} test${runs.length===1?'':'s'} finished</span></div>`));
