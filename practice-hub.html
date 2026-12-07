@@ -978,7 +978,7 @@ function fmtDueDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefin
 function fmtShortDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short'}); }
 function fmtDay(s){ return new Date(s+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}); }
 function fmtTime(ts){ return new Date(ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
-function fmtDT(ts){ return ts ? formatDate(ts)+', '+fmtTime(ts) : '—'; }
+function fmtDT(ts){ return ts ? new Date(ts).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+', '+fmtTime(ts) : '—'; }
 function fmtDuration(sec){
   sec=Math.max(0,Math.round(sec||0));
   const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
@@ -1429,7 +1429,7 @@ function renderQuestionList(wrap){
         <div class="q-prompt q-clip">${esc(q.text)}</div>
         ${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image" style="max-height:180px;">`:''}
         ${q.answerImg?`<div class="mini">Answer key image (tap to enlarge)</div><img class="qimg" src="${q.answerImg}" data-zoom alt="answer key image" style="max-height:120px;">`:''}
-        <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtShortDay(ymd(new Date(q.createdAt||Date.now()))))}</div>
+        <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtDueDay(ymd(new Date(q.createdAt||Date.now()))))} · Due ${q.due?esc(fmtDueDay(q.due)):'not set'}</div>
         <div class="kids">${kidChips(q)}</div>${kidAnswers(q)}
         <div class="card-actions"><span class="link" data-edit>edit</span><span class="link ${pend?'bad':''}" data-del>${pend?'confirm remove?':'remove'}</span></div>
       </div>`);
@@ -1648,7 +1648,7 @@ function renderResults(){
         app.appendChild(el(`<div class="card ritem" style="border-left:5px solid ${col};padding:14px 16px;">
           <div class="qhead">${subjTag(sub)}${r0.testId?'<span class="tag diff">in a test</span>':''}</div>
           <div class="q-prompt" style="margin:0 0 6px;">${esc(live?live.text:r0.qText)}</div>${live&&live.img?`<img class="qimg" src="${live.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
-          <div class="mini" style="margin-bottom:6px;">Added ${esc(r0.addedAt?formatDate(r0.addedAt):'—')}</div>${answers}</div>`));
+          <div class="mini" style="margin-bottom:6px;">Added ${esc(r0.addedAt?fmtDueDay(ymd(new Date(r0.addedAt))):'—')} · Due ${(live?live.due:r0.due)?esc(fmtDueDay(live?live.due:r0.due)):'not set'}</div>${answers}</div>`));
       });
     });
   });
