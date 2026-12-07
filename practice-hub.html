@@ -1550,41 +1550,46 @@ function renderResults(){
   if(!recs.length && !runs.length){ app.appendChild(el(`<div class="empty">Nothing done yet. Results start fresh from the redesign.</div>`)); return; }
   const late=recs.filter(r=>r.due && !r.onTime).length, onTime=recs.length-late;
   app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late · ${runs.length} test${runs.length===1?'':'s'} finished</span></div>`));
+  // One card per question (like the Questions tab), listing only the answers of children who did it.
+  // The card sits under the day of the most recent completion.
+  const byQ={};
+  recs.forEach(r=>{ (byQ[r.qid]=byQ[r.qid]||[]).push(r); });
   const days={};
-  recs.forEach(r=>{ const d=r.doneDay||ymd(new Date(r.doneAt)); (days[d]=days[d]||{recs:[],runs:[]}).recs.push(r); });
-  runs.forEach(r=>{ const d=ymd(new Date(r.finishedAt)); (days[d]=days[d]||{recs:[],runs:[]}).runs.push(r); });
+  Object.keys(byQ).forEach(qid=>{
+    const list=byQ[qid].sort((a,b)=>a.doneAt-b.doneAt), last=list[list.length-1];
+    const d=last.doneDay||ymd(new Date(last.doneAt));
+    (days[d]=days[d]||{items:[],runs:[]}).items.push({qid,list,last});
+  });
+  runs.forEach(r=>{ const d=ymd(new Date(r.finishedAt)); (days[d]=days[d]||{items:[],runs:[]}).runs.push(r); });
   const keys=Object.keys(days).sort().reverse();
   keys.slice(0,state.resultsDays).forEach(day=>{
     const g=days[day];
-    app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">· ${g.recs.length} done${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}</span></div>`));
+    const nDone=g.items.reduce((n,it)=>n+it.list.length,0);
+    app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">· ${g.items.length} question${g.items.length===1?'':'s'}${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}</span></div>`));
     g.runs.forEach(r=>{
       app.appendChild(el(`<div class="card" style="padding:10px 14px;">${isAll?kidTag(r.childId):''}<span class="tag diff">Test</span> <strong>${esc(r.title||'Test')}</strong>
         <div class="mini" style="margin-top:4px;">Time taken ${esc(fmtDuration(r.timeTakenSec))} · ${r.doneCount}/${r.total} questions done${r.due?` · ${r.onTime?'on time':'late'}`:''}</div></div>`));
     });
     const bySubj={};
-    g.recs.forEach(r=>{ const k=r.subjectName||'Other'; (bySubj[k]=bySubj[k]||[]).push(r); });
+    g.items.forEach(it=>{ const k=it.last.subjectName||'Other'; (bySubj[k]=bySubj[k]||[]).push(it); });
     Object.keys(bySubj).sort((a,b)=>{
-      const ia=state.subjects.findIndex(s=>s.name===a), ib=state.subjects.findIndex(s=>s.name===b);
+      const ia=state.subjects.findIndex(x=>x.name===a), ib=state.subjects.findIndex(x=>x.name===b);
       return (ia<0?99:ia)-(ib<0?99:ib);
     }).forEach(name=>{
-      const list=bySubj[name].sort((a,b)=>a.doneAt-b.doneAt);
-      const sub=state.subjects.find(s=>s.name===name);
-      const col=sub?sub.color:'#8A96A3';
-      app.appendChild(el(`<div class="subj-head" style="color:${col};border-color:${col}55;font-size:0.95rem;">${esc(name)} <span class="mini">· ${list.length} done</span></div>`));
-      list.forEach(r=>{
-        const live=state.pq.find(q=>q.id===r.qid);
-        const hasOwn=!!(r.ownText||r.ownImg);
-        const open=!state.expandedOwn.has(r.childId+'_'+r.qid);   // answers shown by default; tap to hide
-        const item=el(`<div class="card ritem" style="border-left:4px solid ${col};padding:12px 14px;">
-          <div class="q-prompt" style="margin:0 0 6px;">${esc(live?live.text:r.qText)}</div>${live&&live.img?`<img class="qimg" src="${live.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
-          <div class="mini">${isAll?kidTag(r.childId):''}Added ${esc(r.addedAt?formatDate(r.addedAt):'—')} · Done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''} ${r.testId?'<span class="tag diff">in a test</span>':''}</div>
-          ${hasOwn?`<div class="link" data-own style="margin-top:6px;display:inline-block;">${open?'hide':'show'} their answer</div>`:''}
-          ${hasOwn&&open?`<div class="solution-box" style="margin-top:8px;">${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="their answer">`:''}</div>`:''}
-        </div>`);
-        item.querySelector('.q-prompt').addEventListener('click', e=>e.currentTarget.classList.toggle('q-clip'));
-        const own=item.querySelector('[data-own]');
-        if(own) own.addEventListener('click', ()=>{ const k=r.childId+'_'+r.qid; state.expandedOwn.has(k)?state.expandedOwn.delete(k):state.expandedOwn.add(k); render(); });
-        app.appendChild(item);
+      const sub=state.subjects.find(x=>x.name===name), col=sub?sub.color:'#8A96A3';
+      app.appendChild(el(`<div class="subj-head" style="color:${col};border-color:${col}55;font-size:0.95rem;">${esc(name)} <span class="mini">· ${bySubj[name].length}</span></div>`));
+      bySubj[name].forEach(it=>{
+        const live=state.pq.find(q=>q.id===it.qid), r0=it.last;
+        const answers=it.list.map(r=>{
+          const c=state.children.find(x=>x.id===r.childId), ccol=childColor(r.childId);
+          const has=r.ownText||r.ownImg;
+          return `<div class="own" style="border-left:3px solid ${ccol};"><div class="lbl" style="color:${ccol};">${esc(c?c.name:'Child')} · done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''}</div>
+            ${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="answer" style="max-height:180px;">`:''}${has?'':'<div class="mini">No written answer attached.</div>'}</div>`;
+        }).join('');
+        app.appendChild(el(`<div class="card ritem" style="border-left:5px solid ${col};padding:14px 16px;">
+          <div class="qhead">${subjTag(sub)}${r0.testId?'<span class="tag diff">in a test</span>':''}</div>
+          <div class="q-prompt" style="margin:0 0 6px;">${esc(live?live.text:r0.qText)}</div>${live&&live.img?`<img class="qimg" src="${live.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
+          <div class="mini" style="margin-bottom:6px;">Added ${esc(r0.addedAt?formatDate(r0.addedAt):'—')}</div>${answers}</div>`));
       });
     });
   });
