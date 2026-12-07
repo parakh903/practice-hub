@@ -533,7 +533,7 @@ async function clearAllReferenceNotes(){
 
 
 let expandedRefs=new Set();
-let collapsedSections={'manage-addnote':true, 'manage-bulknotes':true, 'q-bulk':true, 'manage-clear':false, 't-form':false};
+let collapsedSections={'manage-addnote':true, 'manage-bulknotes':true, 'q-bulk':true, 'q-subjects':true, 'q-form':true, 'manage-clear':false, 't-form':false};
 function sectionHeader(key, label){
   const collapsed = !!collapsedSections[key];
   const header=el(`<div class="mini" style="margin:14px 0 8px;font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none;">
@@ -1282,7 +1282,7 @@ function startEditQuestion(q){
   state.qFormError=''; collapsedSections['q-form']=false; render();
   const f=document.getElementById('qf-text'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'});
 }
-function cancelEditQuestion(){ qForm=blankQForm(); state.qFormError=''; render(); }
+function cancelEditQuestion(){ collapsedSections['q-form']=true; qForm=blankQForm(); state.qFormError=''; render(); }
 async function saveQuestion(){
   if(!state.subjects.length){ state.qFormError='Add a subject first.'; render(); return; }
   const subjectId = qForm.subjectId && subjById(qForm.subjectId) ? qForm.subjectId : state.subjects[0].id;
@@ -1293,6 +1293,7 @@ async function saveQuestion(){
   if(qForm.answerImg) rec.answerImg=qForm.answerImg;
   if(JSON.stringify(rec).length>900000){ state.qFormError='Images are too large together — remove one.'; render(); return; }
   const id=qForm.editId||uid();
+  if(qForm.editId) collapsedSections['q-form']=true;
   qForm=blankQForm(); state.qFormError=''; render();
   await db.collection('pquestions').doc(id).set(rec);
 }
