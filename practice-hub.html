@@ -1540,15 +1540,13 @@ function renderResults(){
   const app=document.getElementById('app');
   app.appendChild(el(`<h2 class="section-title">Results</h2>`));
   if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
-  // Until a chip is tapped, show the child with the most recent activity (not always the first child)
-  if(!state.resultsPicked || !state.children.some(c=>c.id===state.resultsChild)){
-    const latest=state.done.slice().sort((a,b)=>(b.doneAt||0)-(a.doneAt||0))[0];
-    state.resultsChild = (latest && state.children.some(c=>c.id===latest.childId)) ? latest.childId : state.children[0].id;
-  }
-  const cid=state.resultsChild;
-  app.appendChild(chipRow(state.children.map(c=>[c.id, `${c.name} · ${state.done.filter(r=>r.childId===c.id).length}`, childColor(c.id)]), cid, id=>{ state.resultsChild=id; state.resultsPicked=true; state.resultsDays=14; render(); }));
-  const recs=state.done.filter(r=>r.childId===cid);
-  const runs=state.runs.filter(r=>r.childId===cid && r.finishedAt);
+  // Default: everyone together. Tap a child's chip to see only that child.
+  if(!state.resultsPicked || (state.resultsChild!=='all' && !state.children.some(c=>c.id===state.resultsChild))) state.resultsChild='all';
+  const cid=state.resultsChild, isAll=cid==='all';
+  const kidTag=id=>{ const c=state.children.find(x=>x.id===id); if(!c) return ''; const col=childColor(id); return `<span class="kid" style="color:${col};border-color:${col};">${esc(c.name)}</span> `; };
+  app.appendChild(chipRow([['all', `${state.children.length===2?'Both':'Everyone'} · ${state.done.length}`], ...state.children.map(c=>[c.id, `${c.name} · ${state.done.filter(r=>r.childId===c.id).length}`, childColor(c.id)])], cid, id=>{ state.resultsChild=id; state.resultsPicked=true; state.resultsDays=14; render(); }));
+  const recs=state.done.filter(r=>isAll||r.childId===cid);
+  const runs=state.runs.filter(r=>(isAll||r.childId===cid) && r.finishedAt);
   if(!recs.length && !runs.length){ app.appendChild(el(`<div class="empty">Nothing done yet. Results start fresh from the redesign.</div>`)); return; }
   const late=recs.filter(r=>r.due && !r.onTime).length, onTime=recs.length-late;
   app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late · ${runs.length} test${runs.length===1?'':'s'} finished</span></div>`));
@@ -1560,7 +1558,7 @@ function renderResults(){
     const g=days[day];
     app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">· ${g.recs.length} done${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}</span></div>`));
     g.runs.forEach(r=>{
-      app.appendChild(el(`<div class="card" style="padding:10px 14px;"><span class="tag diff">Test</span> <strong>${esc(r.title||'Test')}</strong>
+      app.appendChild(el(`<div class="card" style="padding:10px 14px;">${isAll?kidTag(r.childId):''}<span class="tag diff">Test</span> <strong>${esc(r.title||'Test')}</strong>
         <div class="mini" style="margin-top:4px;">Time taken ${esc(fmtDuration(r.timeTakenSec))} · ${r.doneCount}/${r.total} questions done${r.due?` · ${r.onTime?'on time':'late'}`:''}</div></div>`));
     });
     const bySubj={};
@@ -1579,7 +1577,7 @@ function renderResults(){
         const open=!state.expandedOwn.has(r.childId+'_'+r.qid);   // answers shown by default; tap to hide
         const item=el(`<div class="card ritem" style="border-left:4px solid ${col};padding:12px 14px;">
           <div class="q-prompt" style="margin:0 0 6px;">${esc(live?live.text:r.qText)}</div>${live&&live.img?`<img class="qimg" src="${live.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
-          <div class="mini">Added ${esc(r.addedAt?formatDate(r.addedAt):'—')} · Done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''} ${r.testId?'<span class="tag diff">in a test</span>':''}</div>
+          <div class="mini">${isAll?kidTag(r.childId):''}Added ${esc(r.addedAt?formatDate(r.addedAt):'—')} · Done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''} ${r.testId?'<span class="tag diff">in a test</span>':''}</div>
           ${hasOwn?`<div class="link" data-own style="margin-top:6px;display:inline-block;">${open?'hide':'show'} their answer</div>`:''}
           ${hasOwn&&open?`<div class="solution-box" style="margin-top:8px;">${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="their answer">`:''}</div>`:''}
         </div>`);
