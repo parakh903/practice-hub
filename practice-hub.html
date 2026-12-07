@@ -1781,7 +1781,7 @@ async function finishQuestion(q){
   catch(err){ console.error('save done failed', err); delete state.doneMap[cid+'_'+q.id]; alert('Could not save — check your connection and tap Done again.'); render(); }
 }
 function answerKeyBlock(q){
-  if(!(q.answerText||q.answerImg)) return `<div class="mini" style="margin-top:10px;">No answer key for this question.</div>`;
+  if(!(q.answerText||q.answerImg)) return el(`<div class="mini" style="margin-top:10px;">No answer key for this question.</div>`);
   const open=state.keysOpen.has(q.id);
   const box=el(`<div style="margin-top:10px;"><span class="link" data-k>${open?'Hide':'Show'} answer key</span>
     ${open?`<div class="solution-box"><div class="lbl">Answer key</div>${q.answerText?`<div style="white-space:pre-wrap;">${esc(q.answerText)}</div>`:''}${q.answerImg?`<img class="qimg" src="${q.answerImg}" data-zoom alt="answer key">`:''}</div>`:''}</div>`);
