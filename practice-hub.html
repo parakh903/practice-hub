@@ -1549,6 +1549,25 @@ function renderTestsParent(){
 // =====================================================================
 // PARENT: RESULTS TAB  (per child · per day · per subject)
 // =====================================================================
+// ---- period filter for Results (weeks run Monday to Sunday) ----
+const PERIODS=[['all','All time'],['thisweek','This week'],['lastweek','Last week'],['thismonth','This month'],['lastmonth','Last month'],['thisyear','This year'],['lastyear','Last year'],['custom','Custom range…']];
+function periodRange(key){
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth();
+  const mondayOf=d=>{ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-((x.getDay()+6)%7)); return x; };
+  const addDays=(d,n)=>{ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()+n); return x; };
+  if(key==='thisweek'){ const a=mondayOf(now); return [ymd(a), ymd(addDays(a,6))]; }
+  if(key==='lastweek'){ const a=addDays(mondayOf(now),-7); return [ymd(a), ymd(addDays(a,6))]; }
+  if(key==='thismonth') return [ymd(new Date(y,m,1)), ymd(new Date(y,m+1,0))];
+  if(key==='lastmonth') return [ymd(new Date(y,m-1,1)), ymd(new Date(y,m,0))];
+  if(key==='thisyear') return [ymd(new Date(y,0,1)), ymd(new Date(y,11,31))];
+  if(key==='lastyear') return [ymd(new Date(y-1,0,1)), ymd(new Date(y-1,11,31))];
+  if(key==='custom'){
+    let a=state.resultsFrom||ymd(new Date(y,m,1)), b=state.resultsTo||today();
+    if(a>b){ const t=a; a=b; b=t; }
+    return [a,b];
+  }
+  return null;
+}
 function renderResults(){
   const app=document.getElementById('app');
   app.appendChild(el(`<h2 class="section-title">Results</h2>`));
@@ -1561,11 +1580,26 @@ function renderResults(){
   if(state.resultsSubject!=='All' && !state.subjects.some(x=>x.id===state.resultsSubject)) state.resultsSubject='All';
   const subjF=state.resultsSubject||'All';
   app.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(x=>[x.id,x.name,x.color])], subjF, id=>{ state.resultsSubject=id; state.resultsDays=14; render(); }));
-  const recs=state.done.filter(r=>(isAll||r.childId===cid) && (subjF==='All'||r.subjectId===subjF));
-  const runs=state.runs.filter(r=>(isAll||r.childId===cid) && r.finishedAt && subjF==='All');   // tests are mixed-subject, so shown only under All subjects
-  if(!recs.length && !runs.length){ app.appendChild(el(`<div class="empty">Nothing done yet. Results start fresh from the redesign.</div>`)); return; }
+  // period: one dropdown (keeps the layout clean) + from/to dates when "Custom"
+  const per=state.resultsPeriod||'all', range=periodRange(per);
+  const ctl=el(`<div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+    <select id="res-period" style="flex:0 0 auto;width:auto;min-width:150px;">${PERIODS.map(([k,l])=>`<option value="${k}" ${k===per?'selected':''}>${esc(l)}</option>`).join('')}</select>
+    ${per==='custom'?`<input type="date" id="res-from" value="${esc(range[0])}" style="flex:0 0 auto;width:auto;"><span class="mini">to</span><input type="date" id="res-to" value="${esc(range[1])}" style="flex:0 0 auto;width:auto;">`:''}
+  </div>
+  ${range?`<div class="mini" style="margin-bottom:14px;">Showing ${esc(fmtShortDay(range[0]))} – ${esc(fmtShortDay(range[1]))} ${esc(new Date(range[1]+'T00:00:00').getFullYear())}</div>`:'<div style="margin-bottom:8px;"></div>'}</div>`);
+  ctl.querySelector('#res-period').addEventListener('change', e=>{ state.resultsPeriod=e.target.value; if(e.target.value==='custom' && !state.resultsFrom){ const r=periodRange('custom'); state.resultsFrom=r[0]; state.resultsTo=r[1]; } state.resultsDays=14; render(); });
+  const fi=ctl.querySelector('#res-from'), ti=ctl.querySelector('#res-to');
+  if(fi) fi.addEventListener('change', e=>{ state.resultsFrom=e.target.value; render(); });
+  if(ti) ti.addEventListener('change', e=>{ state.resultsTo=e.target.value; render(); });
+  app.appendChild(ctl);
+  const inRange=d=>!range || (d>=range[0] && d<=range[1]);
+  const recs=state.done.filter(r=>(isAll||r.childId===cid) && (subjF==='All'||r.subjectId===subjF) && inRange(r.doneDay||ymd(new Date(r.doneAt))));
+  const runs=state.runs.filter(r=>(isAll||r.childId===cid) && r.finishedAt && subjF==='All' && inRange(ymd(new Date(r.finishedAt))));   // tests are mixed-subject, so shown only under All subjects
+  if(!recs.length && !runs.length){ app.appendChild(el(`<div class="empty">${(per!=='all'||subjF!=='All'||!isAll)?'Nothing done for this selection.':'Nothing done yet. Results start fresh from the redesign.'}</div>`)); return; }
   const late=recs.filter(r=>r.due && !r.onTime).length, onTime=recs.length-late;
-  app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late · ${runs.length} test${runs.length===1?'':'s'} finished</span></div>`));
+  const perSubj=subjF==='All' ? state.subjects.map(x=>({x,n:recs.filter(r=>r.subjectId===x.id).length})).filter(o=>o.n) : [];
+  app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} question${recs.length===1?'':'s'} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late${runs.length?` · ${runs.length} test${runs.length===1?'':'s'}`:''}</span>
+    ${perSubj.length?`<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${perSubj.map(o=>`<span class="tag" style="background:${o.x.color}2B;color:${o.x.color};">${esc(o.x.name)} ${o.n}</span>`).join('')}</div>`:''}</div>`));
   // One card per question (like the Questions tab), listing only the answers of children who did it.
   // The card sits under the day of the most recent completion.
   const byQ={};
@@ -1578,7 +1612,7 @@ function renderResults(){
   });
   runs.forEach(r=>{ const d=ymd(new Date(r.finishedAt)); (days[d]=days[d]||{items:[],runs:[]}).runs.push(r); });
   const keys=Object.keys(days).sort().reverse();
-  keys.slice(0,state.resultsDays).forEach(day=>{
+  keys.slice(0, per==='all' ? state.resultsDays : keys.length).forEach(day=>{
     const g=days[day];
     const nDone=g.items.reduce((n,it)=>n+it.list.length,0);
     app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">· ${g.items.length} question${g.items.length===1?'':'s'}${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}</span></div>`));
@@ -1609,7 +1643,7 @@ function renderResults(){
       });
     });
   });
-  if(keys.length>state.resultsDays){
+  if(per==='all' && keys.length>state.resultsDays){
     const more=el(`<button class="btn secondary" style="margin-top:8px;">Show 14 more days</button>`);
     more.addEventListener('click', ()=>{ state.resultsDays+=14; render(); });
     app.appendChild(more);
