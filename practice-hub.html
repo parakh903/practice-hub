@@ -383,6 +383,7 @@ function exportFullBackupJson(){
     ptests: state.ptests,
     completions: state.done,
     testRuns: state.runs,
+    inProgress: state.inprog,
     reference: state.reference
   };
   if(!state.appMeta.legacyCleared && (state.lq.length || state.lt.length || state.lr.length)){
@@ -913,7 +914,7 @@ function renderReferenceManagement(wrap, manageKeys){
 // Old collections (qbank / tests / results) are only read for backup + the
 // one-time "Clear old data" button.
 // =====================================================================
-const loadedFlags = {children:false, subjects:false, pq:false, ptests:false, done:false, runs:false,
+const loadedFlags = {children:false, subjects:false, pq:false, ptests:false, done:false, runs:false, inprog:false,
   reference:false, backupSettings:false, appMeta:false, lq:false, lt:false, lr:false};
 function markLoaded(key){
   loadedFlags[key]=true;
@@ -936,8 +937,8 @@ let state={
   picking:false,
   tab:'practice',
   currentChild: lsGet('ph_current_child'),
-  children:[], subjects:[], pq:[], ptests:[], done:[], runs:[],
-  doneMap:{}, runMap:{},
+  children:[], subjects:[], pq:[], ptests:[], done:[], runs:[], inprog:[],
+  doneMap:{}, runMap:{}, progMap:{},
   reference:[],
   lq:[], lt:[], lr:[],            // legacy (old) collections
   appMeta:{subjectsSeeded:false, legacyCleared:false},
@@ -1019,6 +1020,7 @@ function testQuestions(t){
 }
 function doneRec(childId, qid){ return state.doneMap[childId+'_'+qid]; }
 function runRec(childId, testId){ return state.runMap[childId+'_'+testId]; }
+function progRec(childId, qid){ return state.progMap[childId+'_'+qid]; }
 
 // ---------- images: attach from phone, compress to ~100-200 KB, keep inside the Firestore doc ----------
 function kbOf(dataUrl){ return Math.round((dataUrl||'').length*0.75/1024); }
@@ -1114,6 +1116,10 @@ function initListeners(){
     state.done=docs(snap); state.doneMap={};
     state.done.forEach(r=>{ state.doneMap[r.childId+'_'+r.qid]=r; });
   });
+  listen('inprogress','inprog', snap=>{
+    state.inprog=docs(snap); state.progMap={};
+    state.inprog.forEach(r=>{ state.progMap[r.childId+'_'+r.qid]=r; });
+  });
   listen('testruns','runs', snap=>{
     state.runs=docs(snap); state.runMap={};
     state.runs.forEach(r=>{ state.runMap[r.childId+'_'+r.testId]=r; });
@@ -1183,7 +1189,8 @@ function kidAnswers(q){
 function kidChips(q){
   return state.children.map(c=>{
     const r=doneRec(c.id,q.id), col=childColor(c.id);
-    return `<span class="kid" style="color:${col};border-color:${col};${r?`background:${childColorBg(c.id)};`:'opacity:.55;'}">${esc(c.name)} ${r?'✓ '+formatDate(r.doneAt):'–'}</span>`;
+    const pr=!r && !q.testId && progRec(c.id,q.id);
+    return `<span class="kid" style="color:${col};border-color:${col};${(r||pr)?`background:${childColorBg(c.id)};`:'opacity:.55;'}">${esc(c.name)} ${r?'✓ '+formatDate(r.doneAt):(pr?'◐ in progress since '+formatDate(pr.startedAt):'–')}</span>`;
   }).join('');
 }
 
@@ -1768,7 +1775,7 @@ function renderRestoreCard(wrap){
       const v2 = data.version===2;
       const plan = v2 ? [
         ['children',data.children,'children'], ['subjects',data.subjects,'subjects'], ['questions',data.pquestions,'pquestions'],
-        ['tests',data.ptests,'ptests'], ['completions',data.completions,'completions'], ['test runs',data.testRuns,'testruns'],
+        ['tests',data.ptests,'ptests'], ['completions',data.completions,'completions'], ['test runs',data.testRuns,'testruns'], ['in-progress marks',data.inProgress,'inprogress'],
         ['reference notes',data.reference,'reference'],
         ['old questions',data.legacy&&data.legacy.questions,'qbank'], ['old tests',data.legacy&&data.legacy.tests,'tests'], ['old results',data.legacy&&data.legacy.results,'results']
       ] : [
@@ -1829,6 +1836,13 @@ function fmtClock(sec){
   const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
   return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
 }
+async function setProgress(q,on){
+  const cid=state.currentChild, key=cid+'_'+q.id;
+  try{
+    if(on){ state.progMap[key]={childId:cid, qid:q.id, startedAt:Date.now()}; render(); await db.collection('inprogress').doc(key).set(state.progMap[key]); }
+    else { delete state.progMap[key]; render(); await db.collection('inprogress').doc(key).delete(); }
+  }catch(err){ console.error('progress save failed', err); }
+}
 async function finishQuestion(q){
   const cid=state.currentChild, d=state.doneOpen;
   const now=Date.now(), sub=subjById(q.subjectId);
@@ -1841,6 +1855,7 @@ async function finishQuestion(q){
   state.keysOpen.add(q.id);                      // answer key is revealed only now, after Done
   state.doneGroupOpen.add(q.subjectId);
   state.doneMap[cid+'_'+q.id]=rec;               // optimistic, so the card flips immediately
+  delete state.progMap[cid+'_'+q.id]; db.collection('inprogress').doc(cid+'_'+q.id).delete().catch(()=>{});   // finished, so no longer in progress
   render();
   const el2=document.getElementById('q-'+q.id); if(el2) el2.scrollIntoView({block:'nearest'});
   try{ await db.collection('completions').doc(cid+'_'+q.id).set(rec); }
@@ -1871,7 +1886,7 @@ function questionItem(q, opts){
   opts=opts||{};
   const cid=state.currentChild, rec=doneRec(cid,q.id), sub=subjById(q.subjectId);
   const card=el(`<div class="card qcard ${dueClass(q.due,!!rec)}" id="q-${q.id}" style="border-left:5px solid ${sub?sub.color:'var(--line)'};">
-    <div class="qhead">${opts.label?`<span class="tag diff">${esc(opts.label)}</span>`:''}${subjTag(sub)}${q.due?duePill(q.due, rec?rec.doneAt:null):''}</div>
+    <div class="qhead">${opts.label?`<span class="tag diff">${esc(opts.label)}</span>`:''}${subjTag(sub)}${q.due?duePill(q.due, rec?rec.doneAt:null):''}${(!rec&&!q.testId&&progRec(cid,q.id))?'<span class="pill soon">In progress</span>':''}</div>
     <div class="q-prompt">${esc(q.text)}</div>${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image">`:''}
     <div data-act></div></div>`);
   const act=card.querySelector('[data-act]');
@@ -1884,9 +1899,11 @@ function questionItem(q, opts){
   } else if(state.doneOpen && state.doneOpen.qid===q.id){
     act.appendChild(donePanel(q));
   } else {
-    const b=el(`<button class="btn" style="margin-top:6px;">Done</button>`);
-    b.addEventListener('click', ()=>{ state.doneOpen={qid:q.id, text:'', img:null}; render(); const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({block:'center'}); });
-    act.appendChild(b);
+    const inProg=!q.testId && !!progRec(cid,q.id);
+    const row=el(`<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button class="btn" data-done>Done</button>${q.testId?'':`<button class="btn secondary" data-prog>${inProg?'Not started after all':'Working on it'}</button>`}</div>`);
+    row.querySelector('[data-done]').addEventListener('click', ()=>{ state.doneOpen={qid:q.id, text:'', img:null}; render(); const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({block:'center'}); });
+    const pb=row.querySelector('[data-prog]'); if(pb) pb.addEventListener('click', ()=>setProgress(q,!inProg));
+    act.appendChild(row);
   }
   return card;
 }
@@ -1920,7 +1937,7 @@ function renderPractice(){
   });
   const shown=state.openListAll ? openQ : openQ.slice(0,6);
   shown.forEach(q=>{
-    const row=el(`<div class="sum-row link-row">${subjTag(subjById(q.subjectId))}<span class="sum-text">${esc((q.text||'').replace(/\s+/g,' ').slice(0,70))}${(q.text||'').length>70?'…':''}</span>${q.due?duePill(q.due):''}</div>`);
+    const row=el(`<div class="sum-row link-row">${subjTag(subjById(q.subjectId))}<span class="sum-text">${esc((q.text||'').replace(/\s+/g,' ').slice(0,70))}${(q.text||'').length>70?'…':''}</span>${progRec(cid,q.id)?'<span class="pill soon">In progress</span>':''}${q.due?duePill(q.due):''}</div>`);
     row.addEventListener('click', ()=>{
       if(state.practiceFilter!=='All' && state.practiceFilter!==q.subjectId){ state.practiceFilter='All'; render(); }
       const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({behavior:'smooth', block:'center'});
