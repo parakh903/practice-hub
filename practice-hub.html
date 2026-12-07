@@ -1404,8 +1404,12 @@ function renderQuestionList(wrap){
       && (state.qScope==='all' || (state.qScope==='test' ? !!q.testId : !q.testId))).sort(cmpDue);
     if(!list.length) return;
     any=true;
-    wrap.appendChild(el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${list.length}</span></div>`));
-    list.forEach(q=>{
+    // Same idea as the child's Practice tab: open questions first (sorted by due date); questions every child has done go into a collapsed "Done" group.
+    const isAllDone=q=>state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
+    const lastDone=q=>Math.max(0,...state.children.map(c=>(doneRec(c.id,q.id)||{}).doneAt||0));
+    const open=list.filter(q=>!isAllDone(q)), done=list.filter(isAllDone).sort((a,b)=>lastDone(b)-lastDone(a));
+    wrap.appendChild(el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${open.length} open</span></div>`));
+    const mkCard=q=>{
       const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
       const allDone = state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
       const pill = !q.due ? '' : (allDone ? `<span class="pill due">Due ${esc(fmtShortDay(q.due))}</span>` : duePill(q.due));
@@ -1424,7 +1428,16 @@ function renderQuestionList(wrap){
       card.querySelector('[data-edit]').addEventListener('click', ()=>startEditQuestion(q));
       card.querySelector('[data-del]').addEventListener('click', ()=>pend ? deleteQuestion(q) : askDelete('question',q.id));
       wrap.appendChild(card);
-    });
+    };
+    if(!open.length) wrap.appendChild(el(`<div class="empty" style="padding:14px;">Nothing open here ✓</div>`));
+    open.forEach(mkCard);
+    if(done.length){
+      const gk='q:'+s.id, isOpen=state.doneGroupOpen.has(gk);
+      const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">▾</span> Done by everyone (${done.length})</div>`);
+      head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(gk):state.doneGroupOpen.add(gk); render(); });
+      wrap.appendChild(head);
+      if(isOpen) done.forEach(mkCard);
+    }
   });
   if(!any) wrap.appendChild(el(`<div class="empty">No questions match this filter.</div>`));
 }
