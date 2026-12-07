@@ -1532,9 +1532,13 @@ function renderResults(){
   const app=document.getElementById('app');
   app.appendChild(el(`<h2 class="section-title">Results</h2>`));
   if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
-  if(!state.resultsChild || !state.children.some(c=>c.id===state.resultsChild)) state.resultsChild=state.children[0].id;
+  // Until a chip is tapped, show the child with the most recent activity (not always the first child)
+  if(!state.resultsPicked || !state.children.some(c=>c.id===state.resultsChild)){
+    const latest=state.done.slice().sort((a,b)=>(b.doneAt||0)-(a.doneAt||0))[0];
+    state.resultsChild = (latest && state.children.some(c=>c.id===latest.childId)) ? latest.childId : state.children[0].id;
+  }
   const cid=state.resultsChild;
-  app.appendChild(chipRow(state.children.map(c=>[c.id,c.name,childColor(c.id)]), cid, id=>{ state.resultsChild=id; state.resultsDays=14; render(); }));
+  app.appendChild(chipRow(state.children.map(c=>[c.id, `${c.name} · ${state.done.filter(r=>r.childId===c.id).length}`, childColor(c.id)]), cid, id=>{ state.resultsChild=id; state.resultsPicked=true; state.resultsDays=14; render(); }));
   const recs=state.done.filter(r=>r.childId===cid);
   const runs=state.runs.filter(r=>r.childId===cid && r.finishedAt);
   if(!recs.length && !runs.length){ app.appendChild(el(`<div class="empty">Nothing done yet. Results start fresh from the redesign.</div>`)); return; }
@@ -1564,11 +1568,11 @@ function renderResults(){
       list.forEach(r=>{
         const live=state.pq.find(q=>q.id===r.qid);
         const hasOwn=!!(r.ownText||r.ownImg);
-        const open=state.expandedOwn.has(r.childId+'_'+r.qid);
+        const open=!state.expandedOwn.has(r.childId+'_'+r.qid);   // answers shown by default; tap to hide
         const item=el(`<div class="card ritem" style="border-left:4px solid ${col};padding:12px 14px;">
           <div class="q-prompt q-clip" style="margin:0 0 6px;">${esc(live?live.text:r.qText)}</div>
           <div class="mini">Added ${esc(r.addedAt?formatDate(r.addedAt):'—')} · Done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''} ${r.testId?'<span class="tag diff">in a test</span>':''}</div>
-          ${hasOwn?`<div class="link" data-own style="margin-top:6px;display:inline-block;">${open?'hide':'view'} their answer</div>`:''}
+          ${hasOwn?`<div class="link" data-own style="margin-top:6px;display:inline-block;">${open?'hide':'show'} their answer</div>`:''}
           ${hasOwn&&open?`<div class="solution-box" style="margin-top:8px;">${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="their answer">`:''}</div>`:''}
         </div>`);
         item.querySelector('.q-prompt').addEventListener('click', e=>e.currentTarget.classList.toggle('q-clip'));
