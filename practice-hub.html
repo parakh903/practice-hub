@@ -1421,10 +1421,9 @@ function renderQuestionList(wrap){
     const mkCard=q=>{
       const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
       const allDone = state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
-      const pill = !q.due ? '' : (allDone ? `<span class="pill due">Due ${esc(fmtDueDay(q.due))}</span>` : duePill(q.due));
       const pend=isPending('question',q.id);
       const card=el(`<div class="card qcard ${allDone?'':dueClass(q.due,false)}" style="border-left:5px solid ${s.color};padding:14px 16px;">
-        <div class="qhead">${subjTag(subjById(q.subjectId))}${pill}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
+        <div class="qhead">${subjTag(subjById(q.subjectId))}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
           ${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
         <div class="q-prompt q-clip">${esc(q.text)}</div>
         ${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image" style="max-height:180px;">`:''}
