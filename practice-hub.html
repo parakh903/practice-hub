@@ -1265,7 +1265,8 @@ async function deleteSubject(s){
 }
 
 // ---- add / edit a question ----
-function blankQForm(){ return {editId:null, subjectId:'', text:'', img:null, answerText:'', answerImg:null, due:'', createdAt:null, testId:null}; }
+function defaultDue(){ const d=new Date(); d.setDate(d.getDate()+7); return ymd(d); }   // 1 week from today; can be changed or cleared
+function blankQForm(){ return {editId:null, subjectId:'', text:'', img:null, answerText:'', answerImg:null, due:defaultDue(), createdAt:null, testId:null}; }
 let qForm=blankQForm();
 function startEditQuestion(q){
   qForm={editId:q.id, subjectId:q.subjectId, text:q.text||'', img:q.img||null, answerText:q.answerText||'', answerImg:q.answerImg||null,
@@ -1296,7 +1297,7 @@ function renderQuestionForm(wrap){
     <div class="row">
       <div><label class="field" style="margin-top:0;">Subject</label>
         <select id="qf-subject">${state.subjects.map(s=>`<option value="${s.id}" ${ (qForm.subjectId||state.subjects[0]?.id)===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
-      <div><label class="field" style="margin-top:0;">Due date (optional)</label>
+      <div><label class="field" style="margin-top:0;">Due date (default: 1 week from today — change or clear)</label>
         <input type="date" id="qf-due" value="${esc(qForm.due)}"></div>
     </div>
     <label class="field">Question</label>
@@ -1423,7 +1424,7 @@ function renderQuestionList(wrap){
 // =====================================================================
 // PARENT: TESTS TAB
 // =====================================================================
-function blankTForm(){ return {editId:null, title:'', timeLimitMins:30, due:'', ids:[], createdAt:null}; }
+function blankTForm(){ return {editId:null, title:'', timeLimitMins:30, due:defaultDue(), ids:[], createdAt:null}; }
 let tForm=blankTForm();
 function startEditTest(t){
   tForm={editId:t.id, title:t.title, timeLimitMins:t.timeLimitMins||'', due:t.due||'', ids:testQuestions(t).map(q=>q.id), createdAt:t.createdAt||Date.now()};
