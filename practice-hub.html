@@ -1172,6 +1172,14 @@ function chipRow(items, current, onPick){
   });
   return bar;
 }
+function kidAnswers(q){
+  return state.children.map(c=>{
+    const r=doneRec(c.id,q.id);
+    if(!r || !(r.ownText||r.ownImg)) return '';
+    const col=childColor(c.id);
+    return `<div class="own" style="border-left:3px solid ${col};"><div class="lbl" style="color:${col};">${esc(c.name)}'s answer · ${esc(fmtDT(r.doneAt))}</div>${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="answer" style="max-height:180px;">`:''}</div>`;
+  }).join('');
+}
 function kidChips(q){
   return state.children.map(c=>{
     const r=doneRec(c.id,q.id), col=childColor(c.id);
@@ -1409,7 +1417,7 @@ function renderQuestionList(wrap){
         ${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image" style="max-height:180px;">`:''}
         ${q.answerImg?`<div class="mini">Answer key image (tap to enlarge)</div><img class="qimg" src="${q.answerImg}" data-zoom alt="answer key image" style="max-height:120px;">`:''}
         <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtShortDay(ymd(new Date(q.createdAt||Date.now()))))}</div>
-        <div class="kids">${kidChips(q)}</div>
+        <div class="kids">${kidChips(q)}</div>${kidAnswers(q)}
         <div class="card-actions"><span class="link" data-edit>edit</span><span class="link ${pend?'bad':''}" data-del>${pend?'confirm remove?':'remove'}</span></div>
       </div>`);
       card.querySelector('.q-prompt').addEventListener('click', e=>e.currentTarget.classList.toggle('q-clip'));
@@ -1570,7 +1578,7 @@ function renderResults(){
         const hasOwn=!!(r.ownText||r.ownImg);
         const open=!state.expandedOwn.has(r.childId+'_'+r.qid);   // answers shown by default; tap to hide
         const item=el(`<div class="card ritem" style="border-left:4px solid ${col};padding:12px 14px;">
-          <div class="q-prompt q-clip" style="margin:0 0 6px;">${esc(live?live.text:r.qText)}</div>
+          <div class="q-prompt" style="margin:0 0 6px;">${esc(live?live.text:r.qText)}</div>${live&&live.img?`<img class="qimg" src="${live.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
           <div class="mini">Added ${esc(r.addedAt?formatDate(r.addedAt):'—')} · Done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''} ${r.testId?'<span class="tag diff">in a test</span>':''}</div>
           ${hasOwn?`<div class="link" data-own style="margin-top:6px;display:inline-block;">${open?'hide':'show'} their answer</div>`:''}
           ${hasOwn&&open?`<div class="solution-box" style="margin-top:8px;">${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="their answer">`:''}</div>`:''}
