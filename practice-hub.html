@@ -1033,6 +1033,10 @@ function testQuestions(t){
 function doneRec(childId, qid){ return state.doneMap[childId+'_'+qid]; }
 function runRec(childId, testId){ return state.runMap[childId+'_'+testId]; }
 function progRec(childId, qid){ return state.progMap[childId+'_'+qid]; }
+function progDays(pr){ return pr ? ((pr.days && pr.days.length) ? pr.days.slice() : [ymd(new Date(pr.startedAt))]) : []; }
+function fmtDayShort(d){ const x=new Date(d+'T00:00:00'); return x.toLocaleDateString(undefined,{weekday:'short'})+' '+x.getDate(); }
+function daysText(days){ return days.map(fmtDayShort).join(', '); }
+function nDays(n){ return n+' day'+(n===1?'':'s'); }
 
 // ---------- images: attach from phone, compress to ~100-200 KB, keep inside the Firestore doc ----------
 function kbOf(dataUrl){ return Math.round((dataUrl||'').length*0.75/1024); }
@@ -1202,7 +1206,7 @@ function kidChips(q){
   return state.children.map(c=>{
     const r=doneRec(c.id,q.id), col=childColor(c.id);
     const pr=!r && !q.testId && progRec(c.id,q.id);
-    return `<span class="kid" style="color:${col};border-color:${col};${(r||pr)?`background:${childColorBg(c.id)};`:'opacity:.55;'}">${esc(c.name)} ${r?'✓ '+formatDate(r.doneAt):(pr?'◐ in progress since '+formatDate(pr.startedAt):'–')}</span>`;
+    return `<span class="kid" style="color:${col};border-color:${col};${(r||pr)?`background:${childColorBg(c.id)};`:'opacity:.55;'}">${esc(c.name)} ${r?'✓ '+formatDate(r.doneAt)+((r.workedDays&&r.workedDays.length>1)?' · '+nDays(r.workedDays.length):''):(pr?'◐ in progress · '+nDays(progDays(pr).length)+' ('+daysText(progDays(pr))+')':'–')}</span>`;
   }).join('');
 }
 
@@ -1652,7 +1656,7 @@ function renderResults(){
         const answers=it.list.map(r=>{
           const c=state.children.find(x=>x.id===r.childId), ccol=childColor(r.childId);
           const has=r.ownText||r.ownImg;
-          return `<div class="own" style="border-left:3px solid ${ccol};"><div class="lbl" style="color:${ccol};">${esc(c?c.name:'Child')} · done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''}</div>
+          return `<div class="own" style="border-left:3px solid ${ccol};"><div class="lbl" style="color:${ccol};">${esc(c?c.name:'Child')} · done ${esc(fmtDT(r.doneAt))} ${r.due?duePill(r.due,r.doneAt):''}</div>${(r.workedDays&&r.workedDays.length>1)?`<div class="mini" style="margin-bottom:6px;">Took ${nDays(r.workedDays.length)}: ${esc(daysText(r.workedDays))}</div>`:''}
             ${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="answer" style="max-height:180px;">`:''}${has?'':'<div class="mini">No written answer attached.</div>'}</div>`;
         }).join('');
         app.appendChild(el(`<div class="card ritem" style="border-left:5px solid ${col};padding:14px 16px;">
@@ -1847,10 +1851,17 @@ function fmtClock(sec){
   const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
   return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`;
 }
+async function logToday(q){
+  const cid=state.currentChild, key=cid+'_'+q.id, pr=state.progMap[key];
+  if(!pr) return;
+  const days=progDays(pr); if(!days.includes(today())) days.push(today());
+  pr.days=days.sort(); render();
+  try{ await db.collection('inprogress').doc(key).set(pr); }catch(err){ console.error('log day failed', err); }
+}
 async function setProgress(q,on){
   const cid=state.currentChild, key=cid+'_'+q.id;
   try{
-    if(on){ state.progMap[key]={childId:cid, qid:q.id, startedAt:Date.now()}; render(); await db.collection('inprogress').doc(key).set(state.progMap[key]); }
+    if(on){ state.progMap[key]={childId:cid, qid:q.id, startedAt:Date.now(), days:[today()]}; render(); await db.collection('inprogress').doc(key).set(state.progMap[key]); }
     else { delete state.progMap[key]; render(); await db.collection('inprogress').doc(key).delete(); }
   }catch(err){ console.error('progress save failed', err); }
 }
@@ -1860,6 +1871,7 @@ async function finishQuestion(q){
   const rec={childId:cid, qid:q.id, subjectId:q.subjectId, subjectName:sub?sub.name:'', qText:(q.text||'').slice(0,200),
     addedAt:q.createdAt||null, due:q.due||null, doneAt:now, doneDay:ymd(new Date(now)), testId:q.testId||null};
   rec.onTime = q.due ? rec.doneDay<=q.due : true;
+  { const pr=progRec(cid,q.id); if(pr){ const ds=new Set(progDays(pr)); ds.add(rec.doneDay); rec.workedDays=[...ds].sort(); } }
   if(d && d.text && d.text.trim()) rec.ownText=d.text.trim();
   if(d && d.img) rec.ownImg=d.img;
   state.doneOpen=null;
@@ -1897,12 +1909,12 @@ function questionItem(q, opts){
   opts=opts||{};
   const cid=state.currentChild, rec=doneRec(cid,q.id), sub=subjById(q.subjectId);
   const card=el(`<div class="card qcard ${dueClass(q.due,!!rec)}" id="q-${q.id}" style="border-left:5px solid ${sub?sub.color:'var(--line)'};">
-    <div class="qhead">${opts.label?`<span class="tag diff">${esc(opts.label)}</span>`:''}${subjTag(sub)}${q.due?duePill(q.due, rec?rec.doneAt:null):''}${(!rec&&!q.testId&&progRec(cid,q.id))?'<span class="pill soon">In progress</span>':''}</div>
+    <div class="qhead">${opts.label?`<span class="tag diff">${esc(opts.label)}</span>`:''}${subjTag(sub)}${q.due?duePill(q.due, rec?rec.doneAt:null):''}${(!rec&&!q.testId&&progRec(cid,q.id))?`<span class="pill soon">In progress \u00b7 ${nDays(progDays(progRec(cid,q.id)).length)}</span>`:''}</div>
     <div class="q-prompt">${esc(q.text)}</div>${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image">`:''}
     <div data-act></div></div>`);
   const act=card.querySelector('[data-act]');
   if(rec){
-    act.appendChild(el(`<div class="mini" style="color:var(--good);font-weight:600;">✓ Done ${esc(fmtDT(rec.doneAt))}</div>`));
+    act.appendChild(el(`<div class="mini" style="color:var(--good);font-weight:600;">✓ Done ${esc(fmtDT(rec.doneAt))}${(rec.workedDays&&rec.workedDays.length>1)?` · took ${nDays(rec.workedDays.length)}`:''}</div>`));
     if(rec.ownText||rec.ownImg) act.appendChild(el(`<div class="own"><div class="lbl">Your answer</div>${rec.ownText?`<div style="white-space:pre-wrap;">${esc(rec.ownText)}</div>`:''}${rec.ownImg?`<img class="qimg" src="${rec.ownImg}" data-zoom alt="your answer">`:''}</div>`));
     act.appendChild(answerKeyBlock(q));
   } else if(opts.readOnly){
@@ -1910,10 +1922,13 @@ function questionItem(q, opts){
   } else if(state.doneOpen && state.doneOpen.qid===q.id){
     act.appendChild(donePanel(q));
   } else {
-    const inProg=!q.testId && !!progRec(cid,q.id);
-    const row=el(`<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button class="btn" data-done>Done</button>${q.testId?'':`<button class="btn secondary" data-prog>${inProg?'Not started after all':'Working on it'}</button>`}</div>`);
+    const pr0=q.testId ? null : progRec(cid,q.id), inProg=!!pr0;
+    const loggedToday=inProg && progDays(pr0).includes(today());
+    const row=el(`<div style="margin-top:6px;"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button class="btn" data-done>Done</button>${q.testId?'':(!inProg?`<button class="btn secondary" data-start>Working on it</button>`:(loggedToday?`<button class="btn secondary" disabled>\u2713 Worked on it today</button>`:`<button class="btn secondary" data-log>Worked on it today</button>`))}</div>${inProg?`<div class="link" data-undo style="margin-top:8px;display:inline-block;">not started after all</div>`:''}</div>`);
     row.querySelector('[data-done]').addEventListener('click', ()=>{ state.doneOpen={qid:q.id, text:'', img:null}; render(); const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({block:'center'}); });
-    const pb=row.querySelector('[data-prog]'); if(pb) pb.addEventListener('click', ()=>setProgress(q,!inProg));
+    const bs=row.querySelector('[data-start]'); if(bs) bs.addEventListener('click', ()=>setProgress(q,true));
+    const bl=row.querySelector('[data-log]'); if(bl) bl.addEventListener('click', ()=>logToday(q));
+    const bu=row.querySelector('[data-undo]'); if(bu) bu.addEventListener('click', ()=>setProgress(q,false));
     act.appendChild(row);
   }
   return card;
@@ -1948,7 +1963,7 @@ function renderPractice(){
   });
   const shown=state.openListAll ? openQ : openQ.slice(0,6);
   shown.forEach(q=>{
-    const row=el(`<div class="sum-row link-row">${subjTag(subjById(q.subjectId))}<span class="sum-text">${esc((q.text||'').replace(/\s+/g,' ').slice(0,70))}${(q.text||'').length>70?'…':''}</span>${progRec(cid,q.id)?'<span class="pill soon">In progress</span>':''}${q.due?duePill(q.due):''}</div>`);
+    const row=el(`<div class="sum-row link-row">${subjTag(subjById(q.subjectId))}<span class="sum-text">${esc((q.text||'').replace(/\s+/g,' ').slice(0,70))}${(q.text||'').length>70?'…':''}</span>${progRec(cid,q.id)?`<span class="pill soon">In progress \u00b7 ${nDays(progDays(progRec(cid,q.id)).length)}</span>`:''}${q.due?duePill(q.due):''}</div>`);
     row.addEventListener('click', ()=>{
       if(state.practiceFilter!=='All' && state.practiceFilter!==q.subjectId){ state.practiceFilter='All'; render(); }
       const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({behavior:'smooth', block:'center'});
