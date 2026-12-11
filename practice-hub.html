@@ -1672,7 +1672,8 @@ function renderResults(){
           const w=it.work, wc=state.children.find(x=>x.id===w.childId), wcol=childColor(w.childId), wl=state.pq.find(q=>q.id===w.qid);
           app.appendChild(el(`<div class="card ritem" style="border-left:5px dashed ${col};padding:12px 16px;">
             <div class="qhead">${subjTag(sub)}<span class="pill soon">Worked on it</span></div>
-            <div class="q-prompt" style="margin:0 0 6px;">${esc(wl?wl.text:w.text)}</div>
+            <div class="q-prompt" style="margin:0 0 6px;">${esc(wl?wl.text:w.text)}</div>${wl&&wl.img?`<img class="qimg" src="${wl.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
+            <div class="mini" style="margin-bottom:6px;">Added ${wl&&wl.createdAt?esc(fmtDueDay(ymd(new Date(wl.createdAt)))):'—'} · Due ${wl&&wl.due?esc(fmtDueDay(wl.due)):'not set'}</div>
             <div class="mini"><span style="color:${wcol};font-weight:600;">${esc(wc?wc.name:'Child')}</span> · ${w.kind==='finished'?'finished '+esc(fmtDueDay(ymd(new Date(w.doneAt)))):'still in progress'}</div></div>`));
           return;
         }
