@@ -247,9 +247,16 @@ code{font-family:var(--font-mono);font-size:0.8em;background:var(--tag-diff-bg);
 .pick.parent{border-color:var(--ink);}
 .whoami{font-family:var(--font-mono);font-size:.75rem;border:1.5px solid var(--ink);border-radius:20px;padding:5px 12px;cursor:pointer;text-transform:uppercase;letter-spacing:.03em;}
 .timer{z-index:5;}
+.fbar{margin-bottom:14px;}
+.fbar-row{display:flex;gap:6px;}
+.fbar-row select{flex:1 1 0;min-width:0;width:auto;padding:9px 6px;font-size:0.78rem;}
+.fbar-extra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;}
+.fbar-extra input{flex:0 0 auto;width:auto;}
 @media (max-width:520px){
   .wrap{padding:20px 14px 80px;}
-  nav.tabs{gap:4px;}
+  nav.tabs{gap:4px;flex-wrap:nowrap;overflow-x:auto;margin-bottom:16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  nav.tabs::-webkit-scrollbar{display:none;}
+  nav.tabs button{flex:0 0 auto;}
   nav.tabs button{padding:8px 9px;font-size:0.68rem;}
   .card{padding:16px 16px;}
 }
@@ -1216,6 +1223,15 @@ function kidChips(q){
 function renderQuestions(){
   const app=document.getElementById('app');
   const wrap=el(`<div></div>`);
+  // one compact row of toggles (instead of three full-width headers) so the questions start higher up
+  const bar=el(`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"></div>`);
+  [['q-form','+ Add'],['q-bulk','Bulk import'],['q-subjects','Subjects']].forEach(([k,l])=>{
+    const open=!collapsedSections[k] || (k==='q-form' && !!qForm.editId);
+    const chip=el(`<div class="chip ${open?'active':''}" style="flex:0 0 auto;padding:7px 14px;font-size:0.78rem;">${esc(l)}</div>`);
+    chip.addEventListener('click', ()=>{ collapsedSections[k]=open; render(); });
+    bar.appendChild(chip);
+  });
+  wrap.appendChild(bar);
   renderSubjectManager(wrap);
   renderQuestionForm(wrap);
   renderBulkImport(wrap);
@@ -1238,7 +1254,6 @@ function colorSwatches(current, onPick){
   return row;
 }
 function renderSubjectManager(wrap){
-  wrap.appendChild(sectionHeader('q-subjects', `Subjects (${state.subjects.length})`));
   if(collapsedSections['q-subjects']) return;
   const card=el(`<div class="card" style="padding:14px 16px;"></div>`);
   if(!state.subjects.length) card.appendChild(el(`<div class="mini" style="margin-bottom:10px;">No subjects yet — add one below.</div>`));
@@ -1322,7 +1337,6 @@ async function saveQuestion(){
 }
 function renderQuestionForm(wrap){
   const editing=!!qForm.editId;
-  wrap.appendChild(sectionHeader('q-form', editing ? 'Editing a question' : 'Add a question'));
   if(collapsedSections['q-form'] && !editing) return;
   const card=el(`<div class="card" style="${editing?'border-left:5px solid var(--english);':''}">
     ${editing?`<div class="mini" style="margin-bottom:10px;color:var(--english);font-weight:600;">EDITING EXISTING QUESTION${qForm.testId?' (it is part of a test)':''}</div>`:''}
@@ -1398,7 +1412,6 @@ async function bulkImportQuestions(){
   await batchWrite(ops);
 }
 function renderBulkImport(wrap){
-  wrap.appendChild(sectionHeader('q-bulk','Bulk import (questions or a whole test)'));
   if(collapsedSections['q-bulk']) return;
   const card=el(`<div class="card">
     <div class="mini" style="margin-bottom:8px;">Paste JSON from Claude. Subject must match an existing subject name. Put multiple-choice options inside <code>text</code>. <code>answer</code> and <code>due</code> (YYYY-MM-DD) are optional. For a whole test, wrap it as shown in the second example.</div>
@@ -1417,8 +1430,10 @@ function renderBulkImport(wrap){
 async function deleteQuestion(q){ state.pendingDelete=null; render(); await db.collection('pquestions').doc(q.id).delete(); }
 function renderQuestionList(wrap){
   wrap.appendChild(el(`<h2 class="section-title">All questions (${state.pq.length})</h2>`));
-  wrap.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(s=>[s.id,s.name,s.color])], state.qFilter, id=>{ state.qFilter=id; render(); }));
-  wrap.appendChild(chipRow([['all','Everything'],['standalone','Standalone'],['test','In tests']], state.qScope, id=>{ state.qScope=id; render(); }));
+  wrap.appendChild(filterBar({selects:[
+    {value:state.qFilter, options:[['All','All subjects'], ...state.subjects.map(x=>[x.id,x.name])], onChange:v=>{ state.qFilter=v; render(); }},
+    {value:state.qScope, options:[['all','All questions'],['standalone','Standalone'],['test','In tests']], onChange:v=>{ state.qScope=v; render(); }}
+  ]}));
   if(!state.pq.length){ wrap.appendChild(el(`<div class="empty">No questions yet. Add one above or bulk import a batch.</div>`)); return; }
   let any=false;
   const groups=[...state.subjects, {id:'__none', name:'No subject', color:'#8A96A3'}];
@@ -1572,6 +1587,30 @@ function renderTestsParent(){
 // =====================================================================
 // PARENT: RESULTS TAB  (per child · per day · per subject)
 // =====================================================================
+// One compact row of dropdowns (e.g. child · subject · period) so the actual data starts higher on the screen.
+function filterBar(cfg){
+  const bar=el(`<div class="fbar"><div class="fbar-row"></div><div class="fbar-extra"></div></div>`);
+  const row=bar.querySelector('.fbar-row'), extra=bar.querySelector('.fbar-extra');
+  const addSelect=c=>{
+    const sel=el(`<select>${c.options.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(c.value)?'selected':''}>${esc(l)}</option>`).join('')}</select>`);
+    sel.addEventListener('change', e=>c.onChange(e.target.value));
+    row.appendChild(sel);
+  };
+  (cfg.selects||[]).forEach(addSelect);
+  if(cfg.period){
+    addSelect({options:PERIODS, value:cfg.period.value, onChange:cfg.period.onChange});
+    const range=periodRange(cfg.period.value);
+    if(cfg.period.value==='custom'){
+      const a=el(`<input type="date" value="${esc(range[0])}">`), b=el(`<input type="date" value="${esc(range[1])}">`);
+      a.addEventListener('change', e=>cfg.period.onFrom(e.target.value)); b.addEventListener('change', e=>cfg.period.onTo(e.target.value));
+      extra.appendChild(a); extra.appendChild(el(`<span class="mini">to</span>`)); extra.appendChild(b);
+    } else if(range){
+      extra.appendChild(el(`<span class="mini">${esc(fmtShortDay(range[0]))} \u2013 ${esc(fmtShortDay(range[1]))} ${esc(new Date(range[1]+'T00:00:00').getFullYear())}</span>`));
+    }
+  }
+  if(!extra.children.length) extra.remove();
+  return bar;
+}
 // ---- period filter for Results (weeks run Monday to Sunday) ----
 const PERIODS=[['all','All time'],['thisweek','This week'],['lastweek','Last week'],['thismonth','This month'],['lastmonth','Last month'],['thisyear','This year'],['lastyear','Last year'],['custom','Custom range…']];
 function periodRange(key){
@@ -1593,28 +1632,24 @@ function periodRange(key){
 }
 function renderResults(){
   const app=document.getElementById('app');
-  app.appendChild(el(`<h2 class="section-title">Results</h2>`));
   if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
   // Default: everyone together. Tap a child's chip to see only that child.
   if(!state.resultsPicked || (state.resultsChild!=='all' && !state.children.some(c=>c.id===state.resultsChild))) state.resultsChild='all';
   const cid=state.resultsChild, isAll=cid==='all';
   const kidTag=id=>{ const c=state.children.find(x=>x.id===id); if(!c) return ''; const col=childColor(id); return `<span class="kid" style="color:${col};border-color:${col};">${esc(c.name)}</span> `; };
-  app.appendChild(chipRow([['all', `${state.children.length===2?'Both':'Everyone'} · ${state.done.length}`], ...state.children.map(c=>[c.id, `${c.name} · ${state.done.filter(r=>r.childId===c.id).length}`, childColor(c.id)])], cid, id=>{ state.resultsChild=id; state.resultsPicked=true; state.resultsDays=14; render(); }));
   if(state.resultsSubject!=='All' && !state.subjects.some(x=>x.id===state.resultsSubject)) state.resultsSubject='All';
   const subjF=state.resultsSubject||'All';
-  app.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(x=>[x.id,x.name,x.color])], subjF, id=>{ state.resultsSubject=id; state.resultsDays=14; render(); }));
-  // period: one dropdown (keeps the layout clean) + from/to dates when "Custom"
   const per=state.resultsPeriod||'all', range=periodRange(per);
-  const ctl=el(`<div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
-    <select id="res-period" style="flex:0 0 auto;width:auto;min-width:150px;">${PERIODS.map(([k,l])=>`<option value="${k}" ${k===per?'selected':''}>${esc(l)}</option>`).join('')}</select>
-    ${per==='custom'?`<input type="date" id="res-from" value="${esc(range[0])}" style="flex:0 0 auto;width:auto;"><span class="mini">to</span><input type="date" id="res-to" value="${esc(range[1])}" style="flex:0 0 auto;width:auto;">`:''}
-  </div>
-  ${range?`<div class="mini" style="margin-bottom:14px;">Showing ${esc(fmtShortDay(range[0]))} – ${esc(fmtShortDay(range[1]))} ${esc(new Date(range[1]+'T00:00:00').getFullYear())}</div>`:'<div style="margin-bottom:8px;"></div>'}</div>`);
-  ctl.querySelector('#res-period').addEventListener('change', e=>{ state.resultsPeriod=e.target.value; if(e.target.value==='custom' && !state.resultsFrom){ const r=periodRange('custom'); state.resultsFrom=r[0]; state.resultsTo=r[1]; } state.resultsDays=14; render(); });
-  const fi=ctl.querySelector('#res-from'), ti=ctl.querySelector('#res-to');
-  if(fi) fi.addEventListener('change', e=>{ state.resultsFrom=e.target.value; render(); });
-  if(ti) ti.addEventListener('change', e=>{ state.resultsTo=e.target.value; render(); });
-  app.appendChild(ctl);
+  app.appendChild(filterBar({
+    selects:[
+      {value:cid, options:[['all',`${state.children.length===2?'Both':'Everyone'} \u00b7 ${state.done.length}`], ...state.children.map(c=>[c.id,`${c.name} \u00b7 ${state.done.filter(r=>r.childId===c.id).length}`])],
+       onChange:v=>{ state.resultsChild=v; state.resultsPicked=true; state.resultsDays=14; render(); }},
+      {value:subjF, options:[['All','All subjects'], ...state.subjects.map(x=>[x.id,x.name])], onChange:v=>{ state.resultsSubject=v; state.resultsDays=14; render(); }}
+    ],
+    period:{value:per,
+      onChange:v=>{ state.resultsPeriod=v; if(v==='custom' && !state.resultsFrom){ const r=periodRange('custom'); state.resultsFrom=r[0]; state.resultsTo=r[1]; } state.resultsDays=14; render(); },
+      onFrom:v=>{ state.resultsFrom=v; render(); }, onTo:v=>{ state.resultsTo=v; render(); }}
+  }));
   const inRange=d=>!range || (d>=range[0] && d<=range[1]);
   const recs=state.done.filter(r=>(isAll||r.childId===cid) && (subjF==='All'||r.subjectId===subjF) && inRange(r.doneDay||ymd(new Date(r.doneAt))));
   const runs=state.runs.filter(r=>(isAll||r.childId===cid) && r.finishedAt && subjF==='All' && inRange(ymd(new Date(r.finishedAt))));   // tests are mixed-subject, so shown only under All subjects
@@ -1703,36 +1738,40 @@ function renderResults(){
 // =====================================================================
 function renderSummary(){
   const app=document.getElementById('app');
-  app.appendChild(el(`<h2 class="section-title">Summary</h2>`));
   if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
   const per=state.summaryPeriod||'thisweek', range=periodRange(per);
-  const ctl=el(`<div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
-    <select id="sum-period" style="flex:0 0 auto;width:auto;min-width:150px;">${PERIODS.map(([k,l])=>`<option value="${k}" ${k===per?'selected':''}>${esc(l)}</option>`).join('')}</select>
-    ${per==='custom'?`<input type="date" id="sum-from" value="${esc(range[0])}" style="flex:0 0 auto;width:auto;"><span class="mini">to</span><input type="date" id="sum-to" value="${esc(range[1])}" style="flex:0 0 auto;width:auto;">`:''}
-  </div>${range?`<div class="mini" style="margin-bottom:14px;">Showing ${esc(fmtShortDay(range[0]))} \u2013 ${esc(fmtShortDay(range[1]))} ${esc(new Date(range[1]+'T00:00:00').getFullYear())}</div>`:'<div style="margin-bottom:8px;"></div>'}</div>`);
-  ctl.querySelector('#sum-period').addEventListener('change', e=>{ state.summaryPeriod=e.target.value; if(e.target.value==='custom' && !state.resultsFrom){ const r=periodRange('custom'); state.resultsFrom=r[0]; state.resultsTo=r[1]; } state.summaryDays=30; render(); });
-  const fi=ctl.querySelector('#sum-from'), ti=ctl.querySelector('#sum-to');
-  if(fi) fi.addEventListener('change', e=>{ state.resultsFrom=e.target.value; render(); });
-  if(ti) ti.addEventListener('change', e=>{ state.resultsTo=e.target.value; render(); });
-  app.appendChild(ctl);
+  if(state.summaryChild && state.summaryChild!=='all' && !state.children.some(c=>c.id===state.summaryChild)) state.summaryChild='all';
+  if(state.summarySubject && state.summarySubject!=='All' && !state.subjects.some(x=>x.id===state.summarySubject)) state.summarySubject='All';
+  const sCid=state.summaryChild||'all', sSubj=state.summarySubject||'All';
+  const sSubjName=(state.subjects.find(x=>x.id===sSubj)||{}).name;
+  const okC=id=>sCid==='all'||id===sCid, okS=n=>sSubj==='All'||n===sSubjName;
+  app.appendChild(filterBar({
+    selects:[
+      {value:sCid, options:[['all',state.children.length===2?'Both':'Everyone'], ...state.children.map(c=>[c.id,c.name])], onChange:v=>{ state.summaryChild=v; state.summaryDays=30; render(); }},
+      {value:sSubj, options:[['All','All subjects'], ...state.subjects.map(x=>[x.id,x.name])], onChange:v=>{ state.summarySubject=v; state.summaryDays=30; render(); }}
+    ],
+    period:{value:per,
+      onChange:v=>{ state.summaryPeriod=v; if(v==='custom' && !state.resultsFrom){ const r=periodRange('custom'); state.resultsFrom=r[0]; state.resultsTo=r[1]; } state.summaryDays=30; render(); },
+      onFrom:v=>{ state.resultsFrom=v; render(); }, onTo:v=>{ state.resultsTo=v; render(); }}
+  }));
   const inRange=d=>!range || (d>=range[0] && d<=range[1]);
 
   // done questions
-  const recs=state.done.filter(r=>inRange(r.doneDay||ymd(new Date(r.doneAt))));
+  const recs=state.done.filter(r=>inRange(r.doneDay||ymd(new Date(r.doneAt))) && okC(r.childId) && okS(r.subjectName||'Other'));
   // days clocked as "worked on it" (open tasks, and finished multi-day tasks before their finish day)
   const work=[];
   state.inprog.forEach(pr=>{
     const q=state.pq.find(x=>x.id===pr.qid); if(!q) return;
     const sb=subjById(q.subjectId);
-    progDays(pr).forEach(d=>{ if(inRange(d)) work.push({childId:pr.childId, qid:pr.qid, day:d, subj:sb?sb.name:'Other'}); });
+    progDays(pr).forEach(d=>{ if(inRange(d) && okC(pr.childId) && okS(sb?sb.name:'Other')) work.push({childId:pr.childId, qid:pr.qid, day:d, subj:sb?sb.name:'Other'}); });
   });
   state.done.forEach(r=>{
-    if(r.workedDays && r.workedDays.length>1) r.workedDays.forEach(d=>{ if(d!==r.doneDay && inRange(d)) work.push({childId:r.childId, qid:r.qid, day:d, subj:r.subjectName||'Other'}); });
+    if(r.workedDays && r.workedDays.length>1) r.workedDays.forEach(d=>{ if(d!==r.doneDay && inRange(d) && okC(r.childId) && okS(r.subjectName||'Other')) work.push({childId:r.childId, qid:r.qid, day:d, subj:r.subjectName||'Other'}); });
   });
   if(!recs.length && !work.length){ app.appendChild(el(`<div class="empty">Nothing done in this period.</div>`)); return; }
 
   // totals for the period
-  const kidTotals=state.children.map(c=>({c, n:recs.filter(r=>r.childId===c.id).length}));
+  const kidTotals=state.children.filter(c=>okC(c.id)).map(c=>({c, n:recs.filter(r=>r.childId===c.id).length}));
   const subjNames=[...state.subjects.map(x=>x.name), ...new Set(recs.map(r=>r.subjectName||'Other').filter(n=>!state.subjects.some(x=>x.name===n)))];
   const subjTotals=subjNames.map(n=>({n, sub:state.subjects.find(x=>x.name===n), t:recs.filter(r=>(r.subjectName||'Other')===n).length})).filter(o=>o.t);
   app.appendChild(el(`<div class="card" style="padding:14px 16px;">
@@ -2256,6 +2295,7 @@ function render(){
     nav.appendChild(b);
   });
   app.appendChild(nav);
+  { const act=nav.querySelector('.active'); if(act) nav.scrollLeft=Math.max(0, act.offsetLeft-20); }   // keep the active tab in view on a one-row, swipeable tab bar
 
   if(state.role==='child'){
     if(state.tab==='practice') renderPractice();
