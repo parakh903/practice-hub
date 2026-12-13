@@ -1335,6 +1335,7 @@ function seriesDates(f){
 function seriesNote(f, dates){
   const names=f.repDays.slice().sort().map(i=>DAYNAMES[i]).join(', ');
   const what = f.rep==='daily' ? 'Every day' : f.rep==='weekdays' ? 'Weekdays' : f.rep==='days' ? names : 'Every other week: '+names;
+  if(f.dueMode==='same') return `${what} \u00b7 ${dates.length}\u00d7${f.due?` \u00b7 all due ${fmtShortDay(f.due)}`:''}`;
   return `${what} \u00b7 ${fmtShortDay(dates[0])}\u2013${fmtShortDay(dates[dates.length-1])}`;
 }
 let qForm=blankQForm();
@@ -1350,7 +1351,7 @@ async function saveQuestion(){
   const subjectId = qForm.subjectId && subjById(qForm.subjectId) ? qForm.subjectId : state.subjects[0].id;
   if(!qForm.text.trim()){ state.qFormError='Add the question text.'; render(); return; }
   if(!qForm.editId && qForm.multi.length){ await saveMulti(subjectId); return; }
-  if(!qForm.editId && qForm.dueMode==='day' && qForm.rep!=='none'){ await saveSeries(subjectId); return; }
+  if(!qForm.editId && qForm.rep!=='none'){ await saveSeries(subjectId); return; }
   const rec={subjectId, text:qForm.text.trim(), due:qForm.due||null, createdAt:qForm.editId?qForm.createdAt:Date.now(), testId:qForm.testId||null};
   if(qForm.seriesId){ rec.seriesId=qForm.seriesId; if(qForm.seriesNote) rec.seriesNote=qForm.seriesNote; }
   if(qForm.img) rec.img=qForm.img;
@@ -1419,7 +1420,8 @@ async function saveSeries(subjectId){
   if(size>900000){ state.qFormError='Images are too large together \u2014 remove one.'; render(); return; }
   if(size*dates.length>15000000){ state.qFormError='With the image(s) copied onto every question that is too much data \u2014 use fewer dates or remove an image.'; render(); return; }
   const sid=uid(), note=seriesNote(qForm,dates), now=Date.now();
-  const ops=dates.map((d,i)=>b=>b.set(db.collection('pquestions').doc(uid()), Object.assign({}, base, {due:d, createdAt:now+i, seriesId:sid, seriesNote:note})));
+  const sameDue=qForm.dueMode==='same', oneDue=qForm.due||null;   // read now: the form is reset before the writes run
+  const ops=dates.map((d,i)=>b=>b.set(db.collection('pquestions').doc(uid()), Object.assign({}, base, {due:(sameDue ? oneDue : d), createdAt:now+i, seriesId:sid, seriesNote:note})));
   qForm=blankQForm(); state.qFormError=''; collapsedSections['q-form']=true; render();
   await batchWrite(ops, Math.max(1, Math.floor(4000000/Math.max(size,1000))));
 }
@@ -1427,19 +1429,20 @@ function renderQuestionForm(wrap){
   const editing=!!qForm.editId;
   if(collapsedSections['q-form'] && !editing) return;
   const multi=!editing && qForm.multi.length>0;
-  const repeating=!editing && qForm.dueMode==='day';
+  const repeating=!editing && (multi ? qForm.dueMode==='day' : qForm.rep!=='none');   // repeat pattern + first/last day shown
+  const perDay=repeating && qForm.dueMode==='day';                                         // each copy due on its own day
   const card=el(`<div class="card" style="${editing?'border-left:5px solid var(--english);':''}">
     ${editing?`<div class="mini" style="margin-bottom:10px;color:var(--english);font-weight:600;">EDITING EXISTING QUESTION${qForm.testId?' (it is part of a test)':''}</div>`:''}
     <div class="row">
       <div><label class="field" style="margin-top:0;">Subject</label>
         <select id="qf-subject">${state.subjects.map(s=>`<option value="${s.id}" ${ (qForm.subjectId||state.subjects[0]?.id)===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
-      <div style="${repeating?'display:none;':''}"><label class="field" style="margin-top:0;">Due date (default: 1 week from today — change or clear)</label>
+      <div style="${perDay?'display:none;':''}"><label class="field" style="margin-top:0;">Due date (default: 1 week from today — change or clear)</label>
         <input type="date" id="qf-due" value="${esc(qForm.due)}"></div>
     </div>
     ${editing?'':`<label class="field">Or: several images at once \u2014 one question each</label><div data-multi></div>
     <label class="field">${multi?`Due dates for these ${qForm.multi.length} questions`:'Due dates'}</label>
     <select id="qf-dm"><option value="day" ${qForm.dueMode==='day'?'selected':''}>One per day \u2014 each question gets its own due date (set below)</option><option value="same" ${qForm.dueMode==='same'?'selected':''}>Same due date for all (the date above)</option></select>`}
-    ${(editing||!repeating)?'':`<label class="field">Repeat</label>
+    ${(editing||(multi&&qForm.dueMode!=='day'))?'':`<label class="field">Repeat</label>
     <select id="qf-rep">${[['none','Does not repeat'],['daily','Every day'],['weekdays','Weekdays (Mon\u2013Fri)'],['days','Specific days of the week'],['biweekly','Every other week (specific days)']].filter(o=>!(multi&&o[0]==='none')).map(([v,l])=>`<option value="${v}" ${qForm.rep===v?'selected':''}>${l}</option>`).join('')}</select>
     ${repeating?`<div data-repdays style="margin-top:8px;"></div>
     <div class="row" style="margin-top:8px;"><div><label class="field" style="margin-top:0;">First day</label><input type="date" id="qf-rfrom" value="${esc(qForm.repFrom)}"></div>
@@ -1460,10 +1463,10 @@ function renderQuestionForm(wrap){
   card.querySelector('#qf-due').addEventListener('change', e=>{ qForm.due=e.target.value; });
   const mm=card.querySelector('[data-multi]'); if(mm) mm.appendChild(multiImagePicker());
   const dm=card.querySelector('#qf-dm');
-  if(dm) dm.addEventListener('change', e=>{ qForm.dueMode=e.target.value; qForm.dmTouched=true; qForm.repAuto=false; if(qForm.dueMode==='day'){ if(qForm.rep==='none') qForm.rep='daily'; } else qForm.rep='none'; render(); });
+  if(dm) dm.addEventListener('change', e=>{ qForm.dueMode=e.target.value; qForm.dmTouched=true; qForm.repAuto=false; if(multi && qForm.dueMode==='day' && qForm.rep==='none') qForm.rep='daily'; render(); });
   const repSel=card.querySelector('#qf-rep');
   if(repSel){
-    repSel.addEventListener('change', e=>{ qForm.rep=e.target.value; qForm.repAuto=false; qForm.dueMode = qForm.rep==='none' ? 'same' : 'day'; render(); });
+    repSel.addEventListener('change', e=>{ qForm.rep=e.target.value; qForm.repAuto=false; if(!qForm.dmTouched) qForm.dueMode = qForm.rep==='none' ? 'same' : 'day'; render(); });
     if(repeating){
       if(qForm.rep==='days' || qForm.rep==='biweekly'){
         const box=card.querySelector('[data-repdays]');
@@ -1489,7 +1492,7 @@ function renderQuestionForm(wrap){
       else if(dates.length>100){ pv.textContent='That would be '+dates.length+' questions \u2014 the limit is 100. Shorten the range.'; pv.style.color='var(--bad)'; }
       else {
         const kb=kbOf(qForm.img)+kbOf(qForm.answerImg);
-        pv.textContent=`Will create ${dates.length} question${dates.length===1?'':'s'} \u2014 first ${fmtDueDay(dates[0])}, last ${fmtDueDay(dates[dates.length-1])}. Each one gets its own due date.`+(kb?` Each copy includes the image(s) (about ${kb} KB each).`:'');
+        pv.textContent=`Will create ${dates.length} question${dates.length===1?'':'s'} \u2014 first ${fmtDueDay(dates[0])}, last ${fmtDueDay(dates[dates.length-1])}. ${qForm.dueMode==='same'?(qForm.due?'All due '+fmtDueDay(qForm.due)+'.':'No due date.'):'Each one gets its own due date.'}`+(kb?` Each copy includes the image(s) (about ${kb} KB each).`:'');
       }
     }
   }
