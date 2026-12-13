@@ -540,7 +540,7 @@ async function clearAllReferenceNotes(){
 
 
 let expandedRefs=new Set();
-let collapsedSections={'manage-addnote':true, 'manage-bulknotes':true, 'q-bulk':true, 'q-subjects':true, 'q-form':true, 'manage-clear':false, 't-form':false};
+let collapsedSections={'manage-addnote':true, 'manage-bulknotes':true, 'q-bulk':true, 'q-subjects':true, 'q-form':true, 'rep-out':true, 'rep-con':true, 'rep-ontime':true, 'rep-effort':true, 'rep-bal':true, 'manage-clear':false, 't-form':false};
 function sectionHeader(key, label){
   const collapsed = !!collapsedSections[key];
   const header=el(`<div class="mini" style="margin:14px 0 8px;font-family:var(--font-mono);text-transform:uppercase;letter-spacing:0.04em;cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none;">
@@ -1612,11 +1612,12 @@ function filterBar(cfg){
   return bar;
 }
 // ---- period filter for Results (weeks run Monday to Sunday) ----
-const PERIODS=[['all','All time'],['thisweek','This week'],['lastweek','Last week'],['thismonth','This month'],['lastmonth','Last month'],['thisyear','This year'],['lastyear','Last year'],['custom','Custom range…']];
+const PERIODS=[['all','All time'],['last30','Last 30 days'],['thisweek','This week'],['lastweek','Last week'],['thismonth','This month'],['lastmonth','Last month'],['thisyear','This year'],['lastyear','Last year'],['custom','Custom range…']];
 function periodRange(key){
   const now=new Date(), y=now.getFullYear(), m=now.getMonth();
   const mondayOf=d=>{ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-((x.getDay()+6)%7)); return x; };
   const addDays=(d,n)=>{ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()+n); return x; };
+  if(key==='last30'){ return [ymd(addDays(now,-29)), ymd(now)]; }
   if(key==='thisweek'){ const a=mondayOf(now); return [ymd(a), ymd(addDays(a,6))]; }
   if(key==='lastweek'){ const a=addDays(mondayOf(now),-7); return [ymd(a), ymd(addDays(a,6))]; }
   if(key==='thismonth') return [ymd(new Date(y,m,1)), ymd(new Date(y,m+1,0))];
@@ -1835,7 +1836,7 @@ function renderReports(){
   const app=document.getElementById('app');
   if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
   if(state.reportChild && state.reportChild!=='all' && !state.children.some(c=>c.id===state.reportChild)) state.reportChild='all';
-  const rc=state.reportChild||'all', per=state.reportPeriod||'thismonth', range=periodRange(per);
+  const rc=state.reportChild||'all', per=state.reportPeriod||'last30', range=periodRange(per);
   const kids=state.children.filter(c=>rc==='all'||c.id===rc);
   app.appendChild(filterBar({
     selects:[{value:rc, options:[['all',state.children.length===2?'Both':'Everyone'], ...state.children.map(c=>[c.id,c.name])], onChange:v=>{ state.reportChild=v; render(); }}],
