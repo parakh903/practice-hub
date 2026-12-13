@@ -1640,7 +1640,7 @@ function renderResults(){
   const kidTag=id=>{ const c=state.children.find(x=>x.id===id); if(!c) return ''; const col=childColor(id); return `<span class="kid" style="color:${col};border-color:${col};">${esc(c.name)}</span> `; };
   if(state.resultsSubject!=='All' && !state.subjects.some(x=>x.id===state.resultsSubject)) state.resultsSubject='All';
   const subjF=state.resultsSubject||'All';
-  const per=state.resultsPeriod||'all', range=periodRange(per);
+  const per=state.resultsPeriod||'last30', range=periodRange(per);
   app.appendChild(filterBar({
     selects:[
       {value:cid, options:[['all',`${state.children.length===2?'Both':'Everyone'} \u00b7 ${state.done.length}`], ...state.children.map(c=>[c.id,`${c.name} \u00b7 ${state.done.filter(r=>r.childId===c.id).length}`])],
@@ -1740,7 +1740,7 @@ function renderResults(){
 function renderSummary(){
   const app=document.getElementById('app');
   if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
-  const per=state.summaryPeriod||'thisweek', range=periodRange(per);
+  const per=state.summaryPeriod||'last30', range=periodRange(per);
   if(state.summaryChild && state.summaryChild!=='all' && !state.children.some(c=>c.id===state.summaryChild)) state.summaryChild='all';
   if(state.summarySubject && state.summarySubject!=='All' && !state.subjects.some(x=>x.id===state.summarySubject)) state.summarySubject='All';
   const sCid=state.summaryChild||'all', sSubj=state.summarySubject||'All';
@@ -1845,6 +1845,7 @@ function renderReports(){
       onFrom:v=>{ state.resultsFrom=v; render(); }, onTo:v=>{ state.resultsTo=v; render(); }}
   }));
   app.appendChild(el(`<div class="mini" style="margin:-6px 0 6px;">The period applies to On-time record, Effort &amp; time and Subject balance. Outstanding and Consistency are always live.</div>`));
+  app.appendChild(expandCollapseBar(()=>['rep-out','rep-con','rep-ontime','rep-effort','rep-bal']));
   const inRange=d=>!range || (d>=range[0] && d<=range[1]);
   const dayOf=r=>r.doneDay||ymd(new Date(r.doneAt));
   const kidHead=c=>`<span style="color:${childColor(c.id)};font-weight:700;">${esc(c.name)}</span>`;
