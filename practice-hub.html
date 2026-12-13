@@ -1315,7 +1315,7 @@ async function deleteSubject(s){
 // ---- add / edit a question ----
 function defaultDue(){ const d=new Date(); d.setDate(d.getDate()+7); return ymd(d); }   // 1 week from today; can be changed or cleared
 const DAYNAMES=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-function repDefaults(){ const e=new Date(); e.setDate(e.getDate()+27); return {rep:'none', repDays:[], repFrom:today(), repTo:ymd(e), multi:[], dueMode:'same'}; }
+function repDefaults(){ const e=new Date(); e.setDate(e.getDate()+27); return {rep:'none', repDays:[], repFrom:today(), repTo:ymd(e), multi:[], dueMode:'day', repAuto:false}; }
 function blankQForm(){ return Object.assign({editId:null, subjectId:'', text:'', img:null, answerText:'', answerImg:null, due:defaultDue(), createdAt:null, testId:null, seriesId:null, seriesNote:null}, repDefaults()); }
 // every due date a repeat rule produces (Monday = 0)
 function seriesDates(f){
@@ -1390,7 +1390,7 @@ function multiImagePicker(){
     wrap.innerHTML=`<label class="btn secondary sm filebtn">\ud83d\udcf7 Add several images<input type="file" accept="image/*" multiple style="display:none;"></label><span class="mini" style="margin-left:8px;">${esc(msg||'')}</span>
       ${qForm.multi.length?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">${qForm.multi.map((v,i)=>`<div style="position:relative;"><img src="${v}" data-zoom alt="image ${i+1}" style="height:64px;border-radius:4px;border:1px solid var(--line);display:block;"><div class="mini" style="text-align:center;">${i+1}</div><span data-rm="${i}" class="link bad" style="position:absolute;top:-8px;right:-6px;background:#000;border-radius:10px;padding:0 7px;">\u00d7</span></div>`).join('')}</div>
       <div class="mini" style="margin-top:6px;">${qForm.multi.length} image${qForm.multi.length===1?'':'s'} = ${qForm.multi.length} question${qForm.multi.length===1?'':'s'}, in this order.</div>`:''}`;
-    wrap.querySelectorAll('[data-rm]').forEach(x=>x.addEventListener('click', ()=>{ qForm.multi.splice(Number(x.dataset.rm),1); render(); }));
+    wrap.querySelectorAll('[data-rm]').forEach(x=>x.addEventListener('click', ()=>{ qForm.multi.splice(Number(x.dataset.rm),1); if(!qForm.multi.length && qForm.repAuto){ qForm.rep='none'; qForm.repAuto=false; } render(); }));
     const inp=wrap.querySelector('input[type=file]');
     inp.addEventListener('change', async ()=>{
       const files=[...inp.files]; if(!files.length) return;
@@ -1400,6 +1400,7 @@ function multiImagePicker(){
         for(let i=0;i<use.length;i++){ draw(`Compressing ${i+1} of ${use.length}\u2026`); qForm.multi.push(await compressImage(use[i])); }
       }catch(e){ draw(e.message||'Could not use one of the images.'); return; }
       if(files.length>use.length) state.qFormError='Only 20 images at a time \u2014 the rest were left out.';
+      if(qForm.multi.length && qForm.dueMode==='day' && qForm.rep==='none'){ qForm.rep='daily'; qForm.repAuto=true; }
       render();
     });
   };
@@ -1437,9 +1438,9 @@ function renderQuestionForm(wrap){
     </div>
     ${editing?'':`<label class="field">Or: several images at once \u2014 one question each</label><div data-multi></div>
     ${multi?`<label class="field">Due dates for these ${qForm.multi.length} questions</label>
-    <select id="qf-dm"><option value="same" ${qForm.dueMode==='same'?'selected':''}>Same due date for all (the due date above)</option><option value="day" ${qForm.dueMode==='day'?'selected':''}>One per day \u2014 choose below</option></select>`:''}`}
+    <select id="qf-dm"><option value="day" ${qForm.dueMode==='day'?'selected':''}>One per day \u2014 each question gets its own due date (set below)</option><option value="same" ${qForm.dueMode==='same'?'selected':''}>Same due date for all</option></select>`:''}`}
     ${(editing||(multi&&qForm.dueMode!=='day'))?'':`<label class="field">Repeat</label>
-    <select id="qf-rep">${[['none','Does not repeat'],['daily','Every day'],['weekdays','Weekdays (Mon\u2013Fri)'],['days','Specific days of the week'],['biweekly','Every other week (specific days)']].map(([v,l])=>`<option value="${v}" ${qForm.rep===v?'selected':''}>${l}</option>`).join('')}</select>
+    <select id="qf-rep">${[['none','Does not repeat'],['daily','Every day'],['weekdays','Weekdays (Mon\u2013Fri)'],['days','Specific days of the week'],['biweekly','Every other week (specific days)']].filter(o=>!(multi&&o[0]==='none')).map(([v,l])=>`<option value="${v}" ${qForm.rep===v?'selected':''}>${l}</option>`).join('')}</select>
     ${repeating?`<div data-repdays style="margin-top:8px;"></div>
     <div class="row" style="margin-top:8px;"><div><label class="field" style="margin-top:0;">First day</label><input type="date" id="qf-rfrom" value="${esc(qForm.repFrom)}"></div>
     <div><label class="field" style="margin-top:0;">Last day</label><input type="date" id="qf-rto" value="${esc(qForm.repTo)}"></div></div>
@@ -1459,10 +1460,10 @@ function renderQuestionForm(wrap){
   card.querySelector('#qf-due').addEventListener('change', e=>{ qForm.due=e.target.value; });
   const mm=card.querySelector('[data-multi]'); if(mm) mm.appendChild(multiImagePicker());
   const dm=card.querySelector('#qf-dm');
-  if(dm) dm.addEventListener('change', e=>{ qForm.dueMode=e.target.value; if(qForm.dueMode==='day' && qForm.rep==='none') qForm.rep='daily'; render(); });
+  if(dm) dm.addEventListener('change', e=>{ qForm.dueMode=e.target.value; if(qForm.dueMode==='day' && qForm.rep==='none'){ qForm.rep='daily'; qForm.repAuto=true; } render(); });
   const repSel=card.querySelector('#qf-rep');
   if(repSel){
-    repSel.addEventListener('change', e=>{ qForm.rep=e.target.value; render(); });
+    repSel.addEventListener('change', e=>{ qForm.rep=e.target.value; qForm.repAuto=false; render(); });
     if(repeating){
       if(qForm.rep==='days' || qForm.rep==='biweekly'){
         const box=card.querySelector('[data-repdays]');
