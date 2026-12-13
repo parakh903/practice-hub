@@ -942,7 +942,7 @@ function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; 
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 
 const CHILD_TABS=[['practice','Practice'],['tests','Tests'],['reference','Reference']];
-const PARENT_TABS=[['questions','Questions'],['tests','Tests'],['results','Results'],['summary','Summary'],['reference','Reference'],['settings','Settings']];
+const PARENT_TABS=[['questions','Questions'],['tests','Tests'],['results','Results'],['summary','Summary'],['reports','Reports'],['reference','Reference'],['settings','Settings']];
 const SUBJ_COLORS=['#2DF2E0','#FFA23D','#C792FF','#3CF178','#FF7A9C','#6EA8FF','#FFD84D'];
 const DEFAULT_SUBJECTS=[
   {id:'maths',   name:'Maths',   color:'#2DF2E0', order:1},
@@ -1816,6 +1816,150 @@ function renderSummary(){
 }
 
 // =====================================================================
+// PARENT: REPORTS TAB  (1 outstanding now · 2 consistency · 3 on-time · 4 effort & time · 5 subject balance)
+// =====================================================================
+function mondayOfDate(d){ const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); x.setDate(x.getDate()-((x.getDay()+6)%7)); return x; }
+function activityDays(cid){
+  const set=new Set();
+  state.done.forEach(r=>{ if(r.childId!==cid) return; set.add(r.doneDay||ymd(new Date(r.doneAt))); (r.workedDays||[]).forEach(d=>set.add(d)); });
+  state.inprog.forEach(pr=>{ if(pr.childId===cid) progDays(pr).forEach(d=>set.add(d)); });
+  return set;
+}
+function streakFor(days){
+  const d=new Date(); let n=0;
+  if(!days.has(ymd(d))) d.setDate(d.getDate()-1);      // today isn't over yet, so a quiet today doesn't break the streak
+  while(days.has(ymd(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+function renderReports(){
+  const app=document.getElementById('app');
+  if(!state.children.length){ app.appendChild(el(`<div class="empty">Add a child in Settings first.</div>`)); return; }
+  if(state.reportChild && state.reportChild!=='all' && !state.children.some(c=>c.id===state.reportChild)) state.reportChild='all';
+  const rc=state.reportChild||'all', per=state.reportPeriod||'thismonth', range=periodRange(per);
+  const kids=state.children.filter(c=>rc==='all'||c.id===rc);
+  app.appendChild(filterBar({
+    selects:[{value:rc, options:[['all',state.children.length===2?'Both':'Everyone'], ...state.children.map(c=>[c.id,c.name])], onChange:v=>{ state.reportChild=v; render(); }}],
+    period:{value:per,
+      onChange:v=>{ state.reportPeriod=v; if(v==='custom' && !state.resultsFrom){ const r=periodRange('custom'); state.resultsFrom=r[0]; state.resultsTo=r[1]; } render(); },
+      onFrom:v=>{ state.resultsFrom=v; render(); }, onTo:v=>{ state.resultsTo=v; render(); }}
+  }));
+  app.appendChild(el(`<div class="mini" style="margin:-6px 0 6px;">The period applies to On-time record, Effort &amp; time and Subject balance. Outstanding and Consistency are always live.</div>`));
+  const inRange=d=>!range || (d>=range[0] && d<=range[1]);
+  const dayOf=r=>r.doneDay||ymd(new Date(r.doneAt));
+  const kidHead=c=>`<span style="color:${childColor(c.id)};font-weight:700;">${esc(c.name)}</span>`;
+  const clip=t=>{ t=(t||'').replace(/\s+/g,' '); return t.length>70?t.slice(0,70)+'\u2026':t; };
+  const section=(key,label,build)=>{ app.appendChild(sectionHeader(key,label)); if(!collapsedSections[key]) build(); };
+  const subjOrder=names=>names.sort((a,b)=>{ const ia=state.subjects.findIndex(x=>x.name===a), ib=state.subjects.findIndex(x=>x.name===b); return (ia<0?99:ia)-(ib<0?99:ib); });
+  const subjColor=n=>{ const x=state.subjects.find(y=>y.name===n); return x?x.color:'#8A96A3'; };
+
+  // ---------- 1. Outstanding now ----------
+  section('rep-out','1 \u00b7 Outstanding now',()=>{
+    const t0=today();
+    kids.forEach(c=>{
+      const openQs=state.pq.filter(q=>!q.testId && !doneRec(c.id,q.id));
+      const overdue=openQs.filter(q=>q.due && q.due<t0).sort(cmpDue);
+      const soon=openQs.filter(q=>q.due && q.due>=t0 && dayDiff(t0,q.due)<=3).sort(cmpDue);
+      const stuck=openQs.filter(q=>{ const pr=progRec(c.id,q.id); if(!pr) return false; const ds=progDays(pr).sort(); return dayDiff(ds[ds.length-1],t0)>=3; });
+      const tests=openTestsFor(c.id);
+      const tOver=tests.filter(t=>t.due && t.due<t0), tSoon=tests.filter(t=>t.due && t.due>=t0 && dayDiff(t0,t.due)<=3);
+      const noDue=openQs.filter(q=>!q.due).length+tests.filter(t=>!t.due).length;
+      const row=(tag,text,right)=>`<div class="sum-row" style="flex-wrap:wrap;gap:4px 8px;">${tag}${right}<div style="flex:1 1 100%;font-size:0.88rem;">${esc(text)}</div></div>`;
+      const qRow=q=>row(subjTag(subjById(q.subjectId)), clip(q.text), duePill(q.due));
+      const tRow=t=>row('<span class="tag diff">Test</span>', t.title, duePill(t.due));
+      const sRow=q=>{ const ds=progDays(progRec(c.id,q.id)).sort(); return row(subjTag(subjById(q.subjectId)), clip(q.text), `<span class="pill late">last worked ${esc(fmtDayShort(ds[ds.length-1]))}</span>`); };
+      const block=(title,color,rows)=>rows.length?`<div class="mini" style="margin-top:10px;font-weight:600;color:${color};">${title} (${rows.length})</div>${rows.join('')}`:'';
+      const nothing=!overdue.length && !soon.length && !stuck.length && !tOver.length && !tSoon.length;
+      app.appendChild(el(`<div class="card" style="padding:14px 16px;">
+        <div>${kidHead(c)} <span class="mini">\u00b7 ${openQs.length+tests.length} open in total</span></div>
+        ${nothing?`<div class="mini" style="color:var(--good);margin-top:8px;">Nothing overdue or due in the next 3 days \u2713</div>`:''}
+        ${block('Overdue','var(--bad)',[...tOver.map(tRow), ...overdue.map(qRow)])}
+        ${block('Due in the next 3 days','var(--mid-text)',[...tSoon.map(tRow), ...soon.map(qRow)])}
+        ${block('Maybe stuck \u2014 in progress, not worked on for 3+ days','var(--mid-text)',stuck.map(sRow))}
+        ${noDue?`<div class="mini" style="margin-top:10px;">${noDue} open without a due date</div>`:''}</div>`));
+    });
+  });
+
+  // ---------- 2. Consistency ----------
+  section('rep-con','2 \u00b7 Consistency (last 8 weeks)',()=>{
+    const m0=mondayOfDate(new Date()), wk=[];
+    for(let i=7;i>=0;i--){ const a=new Date(m0); a.setDate(a.getDate()-7*i); const b=new Date(a); b.setDate(b.getDate()+6); wk.push([ymd(a),ymd(b)]); }
+    const counts=kids.map(c=>wk.map(([a,b])=>state.done.filter(r=>r.childId===c.id && dayOf(r)>=a && dayOf(r)<=b).length));
+    const max=Math.max(1,...counts.flat());
+    kids.forEach((c,ci)=>{
+      const days=activityDays(c.id), col=childColor(c.id);
+      let activeThisWeek=0;
+      for(let d=new Date(wk[7][0]+'T00:00:00'); ymd(d)<=today(); d.setDate(d.getDate()+1)) if(days.has(ymd(d))) activeThisWeek++;
+      const streak=streakFor(days);
+      const bars=counts[ci].map((n,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;">
+        <div class="mini" style="font-size:0.65rem;">${n}</div>
+        <div style="width:100%;max-width:26px;height:${Math.max(3,Math.round(n/max*52))}px;background:${col};opacity:${i===7?1:0.6};border-radius:3px 3px 0 0;"></div>
+        <div class="mini" style="font-size:0.58rem;white-space:nowrap;">${esc(fmtShortDay(wk[i][0]))}</div></div>`).join('');
+      app.appendChild(el(`<div class="card" style="padding:14px 16px;">
+        <div>${kidHead(c)} <span class="mini">\u00b7 active ${nDays(activeThisWeek)} this week \u00b7 ${streak?`${nDays(streak)} in a row`:'no current streak'}</span></div>
+        <div class="mini" style="margin:8px 0 4px;">Questions done per week (week starting\u2026)</div>
+        <div style="display:flex;align-items:flex-end;gap:4px;">${bars}</div></div>`));
+    });
+  });
+
+  // ---------- 3. On-time record ----------
+  section('rep-ontime','3 \u00b7 On-time record',()=>{
+    kids.forEach(c=>{
+      const recs=state.done.filter(r=>r.childId===c.id && r.due && inRange(dayOf(r)));
+      const on=recs.filter(r=>r.onTime).length;
+      let html=`<div>${kidHead(c)} <span class="mini">\u00b7 ${recs.length?`${Math.round(on/recs.length*100)}% on time (${on} of ${recs.length})`:'no questions with a due date finished in this period'}</span></div>`;
+      subjOrder([...new Set(recs.map(r=>r.subjectName||'Other'))]).forEach(n=>{
+        const rs=recs.filter(r=>(r.subjectName||'Other')===n), o=rs.filter(r=>r.onTime).length, pc=Math.round(o/rs.length*100);
+        html+=`<div style="margin-top:10px;"><div style="display:flex;justify-content:space-between;gap:8px;"><span class="tag" style="background:${subjColor(n)}2B;color:${subjColor(n)};">${esc(n)}</span><span class="mini">${o}/${rs.length} on time \u00b7 ${pc}%</span></div>
+          <div style="height:6px;background:var(--line);border-radius:3px;margin-top:5px;"><div style="width:${pc}%;height:6px;background:${pc>=80?'var(--good)':(pc>=50?'var(--mid-text)':'var(--bad)')};border-radius:3px;"></div></div></div>`;
+      });
+      app.appendChild(el(`<div class="card" style="padding:14px 16px;">${html}${recs.length?`<div class="mini" style="margin-top:10px;">Only questions that had a due date are counted.</div>`:''}</div>`));
+    });
+  });
+
+  // ---------- 4. Effort & time ----------
+  section('rep-effort','4 \u00b7 Effort & time',()=>{
+    kids.forEach(c=>{
+      const done=state.done.filter(r=>r.childId===c.id && inRange(dayOf(r)));
+      const multi=done.filter(r=>r.workedDays && r.workedDays.length>1);
+      let html=`<div>${kidHead(c)} <span class="mini">\u00b7 ${done.length?`${multi.length} of ${done.length} finished tasks took more than one day`:'nothing finished in this period'}</span></div>`;
+      subjOrder([...new Set(multi.map(r=>r.subjectName||'Other'))]).forEach(n=>{
+        const rs=multi.filter(r=>(r.subjectName||'Other')===n), avg=rs.reduce((a,r)=>a+r.workedDays.length,0)/rs.length;
+        html+=`<div class="sum-row" style="gap:8px;"><span class="tag" style="background:${subjColor(n)}2B;color:${subjColor(n)};">${esc(n)}</span><span class="sum-text">${rs.length} multi-day task${rs.length===1?'':'s'}</span><span class="mini">avg ${avg.toFixed(1)} days</span></div>`;
+      });
+      const runs=state.runs.filter(r=>r.childId===c.id && r.finishedAt && inRange(ymd(new Date(r.finishedAt))));
+      if(runs.length){
+        html+=`<div class="mini" style="margin-top:12px;font-weight:600;">Tests</div>`;
+        const pcs=[];
+        runs.sort((a,b)=>b.finishedAt-a.finishedAt).forEach(r=>{
+          const t=state.ptests.find(x=>x.id===r.testId), lim=r.timeLimitMins||(t&&t.timeLimitMins)||0;
+          let txt=fmtDuration(r.timeTakenSec);
+          if(lim){ const pc=Math.round(r.timeTakenSec/(lim*60)*100); pcs.push(pc); txt+=` of ${lim} min (${pc}%)${pc>100?' \u2014 over time':''}`; }
+          html+=`<div class="sum-row" style="flex-wrap:wrap;gap:2px 8px;"><div style="flex:1 1 100%;font-size:0.88rem;">${esc(r.title||'Test')}</div><span class="mini">${esc(txt)} \u00b7 ${r.doneCount}/${r.total} done</span></div>`;
+        });
+        if(pcs.length) html+=`<div class="mini" style="margin-top:6px;">On average ${Math.round(pcs.reduce((a,b)=>a+b,0)/pcs.length)}% of the time limit used.</div>`;
+      }
+      app.appendChild(el(`<div class="card" style="padding:14px 16px;">${html}</div>`));
+    });
+  });
+
+  // ---------- 5. Subject balance ----------
+  section('rep-bal','5 \u00b7 Subject balance',()=>{
+    kids.forEach(c=>{
+      const recs=state.done.filter(r=>r.childId===c.id && inRange(dayOf(r)));
+      const names=subjOrder([...new Set(recs.map(r=>r.subjectName||'Other'))]);
+      let html=`<div>${kidHead(c)} <span class="mini">\u00b7 ${recs.length?`${recs.length} question${recs.length===1?'':'s'} done`:'nothing done in this period'}</span></div>`;
+      if(recs.length){
+        html+=`<div style="display:flex;height:16px;border-radius:5px;overflow:hidden;margin:10px 0;">${names.map(n=>{ const k=recs.filter(r=>(r.subjectName||'Other')===n).length; return `<div style="width:${k/recs.length*100}%;background:${subjColor(n)};"></div>`; }).join('')}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">${names.map(n=>{ const k=recs.filter(r=>(r.subjectName||'Other')===n).length; return `<span class="tag" style="background:${subjColor(n)}2B;color:${subjColor(n)};">${esc(n)} ${k} \u00b7 ${Math.round(k/recs.length*100)}%</span>`; }).join('')}</div>`;
+        const none=state.subjects.filter(x=>!names.includes(x.name)).map(x=>x.name);
+        if(none.length) html+=`<div class="mini" style="margin-top:8px;color:var(--mid-text);">Nothing done in: ${esc(none.join(', '))}</div>`;
+      }
+      app.appendChild(el(`<div class="card" style="padding:14px 16px;">${html}</div>`));
+    });
+  });
+}
+
+// =====================================================================
 // PARENT: SETTINGS TAB
 // =====================================================================
 function renderSettings(){
@@ -2306,6 +2450,7 @@ function render(){
     else if(state.tab==='tests') renderTestsParent();
     else if(state.tab==='results') renderResults();
     else if(state.tab==='summary') renderSummary();
+    else if(state.tab==='reports') renderReports();
     else if(state.tab==='settings') renderSettings();
     else renderReference();
   }
