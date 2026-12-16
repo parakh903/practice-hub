@@ -1624,13 +1624,13 @@ function renderQuestionList(wrap){
       const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
       const allDone = state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
       const pend=isPending('question',q.id);
-      const card=el(`<div class="card qcard ${allDone?'':dueClass(q.due,false)}" style="border-left:5px solid ${s.color};padding:14px 16px;">
+      const card=el(`<div class="card qcard" style="border-left:5px solid ${s.color};padding:14px 16px;">
         <div class="qhead">${subjTag(subjById(q.subjectId))}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
           ${q.seriesId?`<span class="tag diff">🔁 ${esc(q.seriesNote||'Repeats')}</span>`:''}${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
         <div class="q-prompt q-clip">${esc(q.text)}</div>
         ${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image" style="max-height:180px;">`:''}
         ${q.answerImg?`<div class="mini">Answer key image (tap to enlarge)</div><img class="qimg" src="${q.answerImg}" data-zoom alt="answer key image" style="max-height:120px;">`:''}
-        <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtDueDay(ymd(new Date(q.createdAt||Date.now()))))} · Due ${q.due?esc(fmtDueDay(q.due)):'not set'}</div>
+        <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtDueDay(ymd(new Date(q.createdAt||Date.now()))))} · ${(()=>{ const dc=allDone?'':dueClass(q.due,false); const col=dc==='overdue'?'var(--bad)':(dc==='soon'?'var(--mid-text)':''); return `<span style="${col?`color:${col};font-weight:700;`:''}">Due ${q.due?esc(fmtDueDay(q.due)):'not set'}</span>`; })()}</div>
         <div class="kids">${kidChips(q)}</div>${kidAnswers(q)}
         <div class="card-actions"><span class="link" data-edit>edit</span><span class="link ${pend?'bad':''}" data-del>${pend?'confirm remove?':'remove'}</span></div>
       </div>`);
