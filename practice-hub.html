@@ -979,9 +979,9 @@ function defaultTabFor(role){ return role==='parent' ? 'questions' : 'practice';
   const tabs=(state.role==='parent'?PARENT_TABS:CHILD_TABS).map(x=>x[0]);
   state.tab = tabs.includes(t) ? t : defaultTabFor(state.role);
 })();
-function setTab(t){ state.tab=t; state.activeRun=null; state.doneOpen=null; lsSet('ph_last_tab',t); render(); window.scrollTo(0,0); }
+function setTab(t){ state.tab=t; state.activeRun=null; state.doneOpen=null; state.qAnsOpen=new Set(); lsSet('ph_last_tab',t); render(); window.scrollTo(0,0); }
 function setRole(role, childId){
-  state.role=role; state.picking=false; state.activeRun=null; state.doneOpen=null;
+  state.role=role; state.picking=false; state.activeRun=null; state.doneOpen=null; state.qAnsOpen=new Set();
   lsSet('ph_role',role);
   if(childId){ state.currentChild=childId; lsSet('ph_current_child',childId); }
   state.tab=defaultTabFor(role); lsSet('ph_last_tab',state.tab);
@@ -1203,11 +1203,14 @@ function chipRow(items, current, onPick){
   return bar;
 }
 function kidAnswers(q){
+  // A child's answer stays hidden until tapped, so the other child can't see it by accident on a shared screen.
+  const open=(state.qAnsOpen=state.qAnsOpen||new Set());
   return state.children.map(c=>{
     const r=doneRec(c.id,q.id);
     if(!r || !(r.ownText||r.ownImg)) return '';
-    const col=childColor(c.id);
-    return `<div class="own" style="border-left:3px solid ${col};"><div class="lbl" style="color:${col};">${esc(c.name)}'s answer · ${esc(fmtDT(r.doneAt))}</div>${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="answer" style="max-height:180px;">`:''}</div>`;
+    const col=childColor(c.id), key=q.id+'_'+c.id;
+    if(!open.has(key)) return `<div style="margin:8px 0;"><span class="link" data-qans="${key}" style="color:${col};">Show ${esc(c.name)}'s answer</span></div>`;
+    return `<div class="own" style="border-left:3px solid ${col};"><div class="lbl" style="color:${col};">${esc(c.name)}'s answer \u00b7 ${esc(fmtDT(r.doneAt))}</div>${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="answer" style="max-height:180px;">`:''}<div class="link" data-qans="${key}" style="margin-top:8px;display:inline-block;">Hide answer</div></div>`;
   }).join('');
 }
 function kidChips(q){
@@ -1630,6 +1633,7 @@ function renderQuestionList(wrap){
       </div>`);
       card.querySelector('.q-prompt').addEventListener('click', e=>e.currentTarget.classList.toggle('q-clip'));
       card.querySelector('[data-edit]').addEventListener('click', ()=>startEditQuestion(q));
+      card.querySelectorAll('[data-qans]').forEach(x=>x.addEventListener('click', ()=>{ const k=x.dataset.qans, st=state.qAnsOpen; st.has(k)?st.delete(k):st.add(k); render(); }));
       card.querySelector('[data-del]').addEventListener('click', ()=>pend ? deleteQuestion(q) : askDelete('question',q.id));
       wrap.appendChild(card);
     };
