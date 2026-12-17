@@ -921,12 +921,18 @@ function renderReferenceManagement(wrap, manageKeys){
 // Old collections (qbank / tests / results) are only read for backup + the
 // one-time "Clear old data" button.
 // =====================================================================
+// Connection behaviour only (the Firebase config above is unchanged):
+//  - keep a copy of the data on the device, so the app can show it immediately next time while it re-checks with the server
+//  - fall back to a more reliable connection method if the normal one is blocked or flaky (a common cause of "refresh a few times")
+const startedAt=Date.now();
+try{ if(typeof db.settings==='function') db.settings({experimentalAutoDetectLongPolling:true, merge:true}); }catch(e){ console.warn('db.settings', e); }
+try{ if(typeof db.enablePersistence==='function') db.enablePersistence({synchronizeTabs:true}).catch(err=>console.warn('offline copy unavailable', err && err.code)); }catch(e){ console.warn('persistence', e); }
 const loadedFlags = {children:false, subjects:false, pq:false, ptests:false, done:false, runs:false, inprog:false,
   reference:false, backupSettings:false, appMeta:false, lq:false, lt:false, lr:false};
 function markLoaded(key){
   loadedFlags[key]=true;
   // legacy collections (lq/lt/lr) only matter for backup / Clear old data, so never hold up the app for them
-  const need=Object.keys(loadedFlags).filter(k=>!['lq','lt','lr'].includes(k));
+  const need=Object.keys(loadedFlags).filter(k=>!['lq','lt','lr','reference','backupSettings'].includes(k));
   if(need.every(k=>loadedFlags[k])) state.loaded=true;
 }
 function ensureJsPdf(){
@@ -2499,6 +2505,10 @@ async function finishTest(t){
   render(); window.scrollTo(0,0);
   try{ await db.collection('testruns').doc(key).set(upd,{merge:true}); }catch(err){ console.error('finish test failed', err); }
 }
+function renderReferenceWhenReady(){
+  if(!loadedFlags.reference){ document.getElementById('app').appendChild(el(`<div class="empty">Loading reference notes\u2026</div>`)); return; }
+  renderReference();
+}
 function renderTestsChild(){
   const app=document.getElementById('app');
   if(state.activeRun){ renderRun(state.activeRun); return; }
@@ -2597,8 +2607,11 @@ function render(){
   const sy=window.scrollY;
   app.innerHTML='';
   if(!state.loaded){
-    app.appendChild(el(`<div class="empty">Loading…<div id="slow-load" style="display:none;margin-top:12px;"><div class="mini" style="margin-bottom:8px;">Taking longer than usual — check your connection.</div><button class="btn secondary" onclick="location.reload()">Reload</button></div></div>`));
-    setTimeout(()=>{ const n=document.getElementById('slow-load'); if(n) n.style.display='block'; }, 6000);
+    const names={children:'children', subjects:'subjects', pq:'questions', ptests:'tests', done:'completed work', runs:'test runs', inprog:'progress', appMeta:'settings'};
+    const waiting=Object.keys(loadedFlags).filter(k=>!loadedFlags[k] && names[k]).map(k=>names[k]);
+    const secs=Math.round((Date.now()-startedAt)/1000);
+    app.appendChild(el(`<div class="empty">Loading\u2026 ${secs}s<div class="mini" style="margin-top:8px;">Waiting for: ${esc(waiting.join(', ')||'connection')}</div>${secs>=6?`<div style="margin-top:12px;"><div class="mini" style="margin-bottom:8px;">Taking longer than usual \u2014 check your connection.</div><button class="btn secondary" onclick="location.reload()">Reload</button></div>`:''}</div>`));
+    setTimeout(()=>{ if(!state.loaded) render(); }, 1000);
     return;
   }
   maybeSeedSubjects();
@@ -2618,7 +2631,7 @@ function render(){
   if(needPick){ renderPicker(); return; }
 
   if(state.role==='parent'){
-    const banner=renderBackupBanner(); if(banner) app.appendChild(banner);
+    const banner=loadedFlags.backupSettings ? renderBackupBanner() : null; if(banner) app.appendChild(banner);
   }
   const tabs = state.role==='parent' ? PARENT_TABS : CHILD_TABS;
   if(!tabs.some(t=>t[0]===state.tab)) state.tab=defaultTabFor(state.role);
@@ -2634,7 +2647,7 @@ function render(){
   if(state.role==='child'){
     if(state.tab==='practice') renderPractice();
     else if(state.tab==='tests') renderTestsChild();
-    else renderReference();
+    else renderReferenceWhenReady();
   } else {
     if(state.tab==='questions') renderQuestions();
     else if(state.tab==='tests') renderTestsParent();
@@ -2642,7 +2655,7 @@ function render(){
     else if(state.tab==='summary') renderSummary();
     else if(state.tab==='reports') renderReports();
     else if(state.tab==='settings') renderSettings();
-    else renderReference();
+    else renderReferenceWhenReady();
   }
   window.scrollTo(0,sy);
 }
