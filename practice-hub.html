@@ -1607,24 +1607,18 @@ function renderQuestionList(wrap){
     {value:state.qScope, options:[['all','All questions'],['standalone','Standalone'],['test','In tests']], onChange:v=>{ state.qScope=v; render(); }}
   ]}));
   if(!state.pq.length){ wrap.appendChild(el(`<div class="empty">No questions yet. Add one above or bulk import a batch.</div>`)); return; }
-  let any=false;
-  const groups=[...state.subjects, {id:'__none', name:'No subject', color:'#8A96A3'}];
-  groups.forEach(s=>{
-    if(state.qFilter!=='All' && state.qFilter!==s.id) return;
-    const list=state.pq.filter(q=>(s.id==='__none' ? !subjById(q.subjectId) : q.subjectId===s.id)
-      && (state.qScope==='all' || (state.qScope==='test' ? !!q.testId : !q.testId))).sort(cmpDue);
-    if(!list.length) return;
-    any=true;
-    // Same idea as the child's Practice tab: open questions first (sorted by due date); questions every child has done go into a collapsed "Done" group.
-    const isAllDone=q=>state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
-    const lastDone=q=>Math.max(0,...state.children.map(c=>(doneRec(c.id,q.id)||{}).doneAt||0));
-    const open=list.filter(q=>!isAllDone(q)), done=list.filter(isAllDone).sort((a,b)=>lastDone(b)-lastDone(a));
-    wrap.appendChild(el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${open.length} open</span></div>`));
+  const scoped=state.pq.filter(q=>(state.qFilter==='All' || q.subjectId===state.qFilter) && (state.qScope==='all' || (state.qScope==='test' ? !!q.testId : !q.testId)));
+  if(!scoped.length){ wrap.appendChild(el(`<div class="empty">No questions match this filter.</div>`)); return; }
+  // First level: due date (Overdue, Today, Tomorrow, each later day, No due date). Second level: subject.
+  // Questions every child has done go into one collapsed "Done" group at the bottom.
+  const isAllDone=q=>state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
+  const lastDone=q=>Math.max(0,...state.children.map(c=>(doneRec(c.id,q.id)||{}).doneAt||0));
+  const open=scoped.filter(q=>!isAllDone(q)), done=scoped.filter(isAllDone).sort((a,b)=>lastDone(b)-lastDone(a));
     const mkCard=q=>{
       const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
       const allDone = state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
       const pend=isPending('question',q.id);
-      const card=el(`<div class="card qcard" style="border-left:5px solid ${s.color};padding:14px 16px;">
+      const card=el(`<div class="card qcard" style="border-left:5px solid ${(subjById(q.subjectId)||{color:'#8A96A3'}).color};padding:14px 16px;">
         <div class="qhead">${subjTag(subjById(q.subjectId))}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
           ${q.seriesId?`<span class="tag diff">🔁 ${esc(q.seriesNote||'Repeats')}</span>`:''}${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
         <div class="q-prompt q-clip">${esc(q.text)}</div>
@@ -1639,17 +1633,35 @@ function renderQuestionList(wrap){
       card.querySelector('[data-del]').addEventListener('click', ()=>pend ? deleteQuestion(q) : askDelete('question',q.id));
       wrap.appendChild(card);
     };
-    if(!open.length) wrap.appendChild(el(`<div class="empty" style="padding:14px;">Nothing open here ✓</div>`));
-    open.forEach(mkCard);
-    if(done.length){
-      const gk='q:'+s.id, isOpen=state.doneGroupOpen.has(gk);
-      const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">▾</span> Done by everyone (${done.length})</div>`);
-      head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(gk):state.doneGroupOpen.add(gk); render(); });
-      wrap.appendChild(head);
-      if(isOpen) done.forEach(mkCard);
-    }
+
+  const t0=today(), buckets={};
+  open.forEach(q=>{ const k=!q.due ? 'none' : (q.due<t0 ? 'overdue' : q.due); (buckets[k]=buckets[k]||[]).push(q); });
+  const rank=k=>k==='overdue'?0:(k==='none'?2:1);
+  const keys=Object.keys(buckets).sort((x,y)=>rank(x)-rank(y) || (x<y?-1:x>y?1:0));
+  if(!open.length) wrap.appendChild(el(`<div class="empty" style="padding:14px;">Nothing open \u2713</div>`));
+  keys.forEach(k=>{
+    const list=buckets[k];
+    let label, color='var(--ink)', line='var(--line)';
+    if(k==='overdue'){ label='Overdue'; color='var(--bad)'; line='var(--bad)'; }
+    else if(k==='none') label='No due date';
+    else { const d=dayDiff(t0,k); label = d===0 ? `Today \u00b7 ${fmtDueDay(k)}` : (d===1 ? `Tomorrow \u00b7 ${fmtDueDay(k)}` : fmtDueDay(k)); if(d<=1){ color='var(--mid-text)'; line='var(--mid-text)'; } }
+    wrap.appendChild(el(`<div class="subj-head" style="color:${color};border-color:${line};">${esc(label)} <span class="mini">\u00b7 ${list.length}</span></div>`));
+    [...state.subjects.map(x=>x.id), '__none'].forEach(id=>{
+      const items=list.filter(q=>id==='__none' ? !subjById(q.subjectId) : q.subjectId===id)
+        .sort((k==='overdue'||k==='none') ? cmpDue : (x,y)=>(x.createdAt||0)-(y.createdAt||0));
+      if(!items.length) return;
+      const sb=subjById(id)||{name:'No subject', color:'#8A96A3'};
+      wrap.appendChild(el(`<div class="mini" style="margin:10px 0 6px;color:${sb.color};font-weight:600;">${esc(sb.name)} \u00b7 ${items.length}</div>`));
+      items.forEach(mkCard);
+    });
   });
-  if(!any) wrap.appendChild(el(`<div class="empty">No questions match this filter.</div>`));
+  if(done.length){
+    const gk='q:done', isOpen=state.doneGroupOpen.has(gk);
+    const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">\u25be</span> Done by everyone (${done.length})</div>`);
+    head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(gk):state.doneGroupOpen.add(gk); render(); });
+    wrap.appendChild(head);
+    if(isOpen) done.forEach(mkCard);
+  }
 }
 
 // =====================================================================
