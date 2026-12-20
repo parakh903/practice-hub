@@ -1611,23 +1611,32 @@ function renderRangeRemove(wrap){
 async function deleteQuestion(q){ state.pendingDelete=null; render(); await db.collection('pquestions').doc(q.id).delete(); }
 function renderQuestionList(wrap){
   wrap.appendChild(el(`<h2 class="section-title">All questions (${state.pq.length})</h2>`));
+  if(state.qChild && state.qChild!=='all' && !state.children.some(c=>c.id===state.qChild)) state.qChild='all';
   wrap.appendChild(filterBar({selects:[
+    {value:state.qChild||'all', options:[['all',state.children.length===2?'Both children':'All children'], ...state.children.map(c=>[c.id,c.name])], onChange:v=>{ state.qChild=v; render(); }},
     {value:state.qFilter, options:[['All','All subjects'], ...state.subjects.map(x=>[x.id,x.name])], onChange:v=>{ state.qFilter=v; render(); }},
     {value:state.qScope, options:[['all','All questions'],['standalone','Standalone'],['test','In tests']], onChange:v=>{ state.qScope=v; render(); }}
   ]}));
   if(!state.pq.length){ wrap.appendChild(el(`<div class="empty">No questions yet. Add one above or bulk import a batch.</div>`)); return; }
+  const kidsF=state.children.filter(c=>!state.qChild || state.qChild==='all' || c.id===state.qChild);   // whose progress decides 'open' and 'done'
   const scoped=state.pq.filter(q=>(state.qFilter==='All' || q.subjectId===state.qFilter) && (state.qScope==='all' || (state.qScope==='test' ? !!q.testId : !q.testId)));
   if(!scoped.length){ wrap.appendChild(el(`<div class="empty">No questions match this filter.</div>`)); return; }
   // First level: due date (Overdue, Today, Tomorrow, each later day, No due date). Second level: subject.
   // Questions every child has done go into one collapsed "Done" group at the bottom.
-  const isAllDone=q=>state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
-  const lastDone=q=>Math.max(0,...state.children.map(c=>(doneRec(c.id,q.id)||{}).doneAt||0));
+  const isAllDone=q=>kidsF.length>0 && kidsF.every(c=>doneRec(c.id,q.id));
+  const lastDone=q=>Math.max(0,...kidsF.map(c=>(doneRec(c.id,q.id)||{}).doneAt||0));
   const open=scoped.filter(q=>!isAllDone(q)), done=scoped.filter(isAllDone).sort((a,b)=>lastDone(b)-lastDone(a));
+  { // breakdown tiles for what is shown below (they follow the child / subject / scope filters)
+    const who = kidsF.length===1 ? `<span style="font-weight:700;color:${childColor(kidsF[0].id)};">${esc(kidsF[0].name)}</span>` : `<span style="font-weight:700;">${state.children.length===2?'Both children':'All children'}</span>`;
+    const sj=subjById(state.qFilter);
+    wrap.appendChild(dueSummaryCard(`${who} <span class="mini">\u00b7 ${open.length} question${open.length===1?'':'s'} open${sj?` \u00b7 ${esc(sj.name)}`:''}</span>`,
+      open, open.filter(q=>kidsF.some(c=>!doneRec(c.id,q.id) && progRec(c.id,q.id))), 0, 'pq-'));
+  }
     const mkCard=q=>{
       const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
-      const allDone = state.children.length>0 && state.children.every(c=>doneRec(c.id,q.id));
+      const allDone = kidsF.length>0 && kidsF.every(c=>doneRec(c.id,q.id));
       const pend=isPending('question',q.id);
-      const card=el(`<div class="card qcard" style="border-left:5px solid ${(subjById(q.subjectId)||{color:'#8A96A3'}).color};padding:14px 16px;">
+      const card=el(`<div class="card qcard" id="pq-${q.id}" style="border-left:5px solid ${(subjById(q.subjectId)||{color:'#8A96A3'}).color};padding:14px 16px;">
         <div class="qhead">${subjTag(subjById(q.subjectId))}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
           ${q.seriesId?`<span class="tag diff">🔁 ${esc(q.seriesNote||'Repeats')}</span>`:''}${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
         <div class="q-prompt q-clip">${esc(q.text)}</div>
@@ -1667,7 +1676,7 @@ function renderQuestionList(wrap){
   });
   if(done.length){
     const gk='q:done', isOpen=state.doneGroupOpen.has(gk);
-    const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">\u25be</span> Done by everyone (${done.length})</div>`);
+    const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">\u25be</span> ${kidsF.length===1?'Done by '+esc(kidsF[0].name):'Done by everyone'} (${done.length})</div>`);
     head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(gk):state.doneGroupOpen.add(gk); render(); });
     wrap.appendChild(head);
     if(isOpen) done.forEach(mkCard);
@@ -2419,6 +2428,34 @@ function questionItem(q, opts){
 // =====================================================================
 // CHILD: PRACTICE TAB
 // =====================================================================
+// Breakdown tiles (Overdue / Due today / ...). Tapping a tile scrolls to the first question in it.
+function dueSummaryCard(titleHtml, openQ, inProg, testsN, idPrefix){
+  const t0=today();
+  const catOf=q=> !q.due ? 'none' : (q.due<t0 ? 'overdue' : (q.due===t0 ? 'today' : (dayDiff(t0,q.due)===1 ? 'tomorrow' : 'later')));
+  const counts={}, firstId={};
+  openQ.slice().sort(cmpDue).forEach(q=>{ const k=catOf(q); counts[k]=(counts[k]||0)+1; if(!firstId[k]) firstId[k]=q.id; });
+  const tiles=[
+    ['overdue','Overdue','var(--bad)',counts.overdue||0,firstId.overdue],
+    ['today','Due today','var(--mid-text)',counts.today||0,firstId.today],
+    ['tomorrow','Due tomorrow','var(--mid-text)',counts.tomorrow||0,firstId.tomorrow],
+    ['later','Due later','var(--ink)',counts.later||0,firstId.later],
+    ['none','No due date','var(--ink-soft)',counts.none||0,firstId.none],
+    ['prog','In progress','var(--mid-text)',inProg.length,inProg[0]&&inProg[0].id],
+    ['tests','Tests to do','var(--ink)',testsN,null]
+  ].filter(t=>t[3]>0);
+  const box=el(`<div class="card summary" style="padding:14px 16px;"><div>${titleHtml}</div><div data-tiles style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;"></div></div>`);
+  const grid=box.querySelector('[data-tiles]');
+  if(!tiles.length) grid.replaceWith(el(`<div class="mini" style="color:var(--good);margin-top:8px;">All caught up \u2713</div>`));
+  tiles.forEach(([key,label,color,n,qid])=>{
+    const t=el(`<div style="border:1.5px ${key==='prog'?'dashed':'solid'} ${color};border-radius:8px;padding:10px 6px;text-align:center;cursor:pointer;"><div style="font-family:var(--font-display);font-size:1.6rem;font-weight:700;line-height:1;color:${color};">${n}</div><div class="mini" style="margin-top:4px;">${esc(label)}</div></div>`);
+    t.addEventListener('click', ()=>{
+      if(key==='tests'){ setTab('tests'); return; }
+      const node=document.getElementById(idPrefix+qid); if(node) node.scrollIntoView({behavior:'smooth', block:'center'});
+    });
+    grid.appendChild(t);
+  });
+  return box;
+}
 function openTestsFor(cid){
   return state.ptests.filter(t=>{ const r=runRec(cid,t.id); return testQuestions(t).length>0 && !(r && r.finishedAt); });
 }
@@ -2430,38 +2467,14 @@ function renderPractice(){
   const openT=openTestsFor(cid).sort(cmpDue);
   const total=openQ.length+openT.length;
 
-  // ---- top: this child's breakdown (tap a tile to jump to the first question in it) ----
+  // ---- top: this child's breakdown; follows the subject chips below ----
+  const pf=state.practiceFilter, pfSub=subjById(pf);
+  const openQf=(pf==='All'||!pfSub) ? openQ : openQ.filter(q=>q.subjectId===pf);
+  const openTf=(pf==='All'||!pfSub) ? openT : openT.filter(t=>testQuestions(t).some(q=>q.subjectId===pf));
   const cname=(state.children.find(c=>c.id===cid)||{}).name||'';
-  const t0=today();
-  const catOf=q=> !q.due ? 'none' : (q.due<t0 ? 'overdue' : (q.due===t0 ? 'today' : (dayDiff(t0,q.due)===1 ? 'tomorrow' : 'later')));
-  const counts={}, firstId={};
-  openQ.forEach(q=>{ const k=catOf(q); counts[k]=(counts[k]||0)+1; if(!firstId[k]) firstId[k]=q.id; });
-  const inProg=openQ.filter(q=>progRec(cid,q.id));
-  const tiles=[
-    ['overdue','Overdue','var(--bad)',counts.overdue||0,firstId.overdue],
-    ['today','Due today','var(--mid-text)',counts.today||0,firstId.today],
-    ['tomorrow','Due tomorrow','var(--mid-text)',counts.tomorrow||0,firstId.tomorrow],
-    ['later','Due later','var(--ink)',counts.later||0,firstId.later],
-    ['none','No due date','var(--ink-soft)',counts.none||0,firstId.none],
-    ['prog','In progress','var(--mid-text)',inProg.length,inProg[0]&&inProg[0].id],
-    ['tests','Tests to do','var(--ink)',openT.length,null]
-  ].filter(t=>t[3]>0);
-  const sum=el(`<div class="card summary" style="padding:14px 16px;">
-    <div><span style="font-weight:700;color:${childColor(cid)};">${esc(cname)}</span> <span class="mini">\u00b7 ${openQ.length} question${openQ.length===1?'':'s'} open${openT.length?` \u00b7 ${openT.length} test${openT.length===1?'':'s'}`:''}</span></div>
-    <div data-tiles style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;"></div></div>`);
-  const grid=sum.querySelector('[data-tiles]');
-  if(!tiles.length) grid.replaceWith(el(`<div class="mini" style="color:var(--good);margin-top:8px;">All caught up \u2713</div>`));
-  tiles.forEach(([key,label,color,n,qid])=>{
-    const t=el(`<div style="border:1.5px ${key==='prog'?'dashed':'solid'} ${color};border-radius:8px;padding:10px 6px;text-align:center;cursor:pointer;"><div style="font-family:var(--font-display);font-size:1.6rem;font-weight:700;line-height:1;color:${color};">${n}</div><div class="mini" style="margin-top:4px;">${esc(label)}</div></div>`);
-    t.addEventListener('click', ()=>{
-      if(key==='tests'){ setTab('tests'); return; }
-      const go=()=>{ const node=document.getElementById('q-'+qid); if(node) node.scrollIntoView({behavior:'smooth', block:'center'}); };
-      const q=state.pq.find(x=>x.id===qid);
-      if(q && state.practiceFilter!=='All' && state.practiceFilter!==q.subjectId){ state.practiceFilter='All'; render(); setTimeout(go,50); } else go();
-    });
-    grid.appendChild(t);
-  });
-  app.appendChild(sum);
+  app.appendChild(dueSummaryCard(
+    `<span style="font-weight:700;color:${childColor(cid)};">${esc(cname)}</span> <span class="mini">\u00b7 ${openQf.length} question${openQf.length===1?'':'s'} open${openTf.length?` \u00b7 ${openTf.length} test${openTf.length===1?'':'s'}`:''}${(pf!=='All'&&pfSub)?` \u00b7 ${esc(pfSub.name)}`:''}</span>`,
+    openQf, openQf.filter(q=>progRec(cid,q.id)), openTf.length, 'q-'));
 
   // ---- filter + one section per subject ----
   app.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(s=>[s.id,s.name,s.color])], state.practiceFilter, id=>{ state.practiceFilter=id; render(); }));
