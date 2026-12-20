@@ -247,6 +247,7 @@ code{font-family:var(--font-mono);font-size:0.8em;background:var(--tag-diff-bg);
 .pick.parent{border-color:var(--ink);}
 .whoami{font-family:var(--font-mono);font-size:.75rem;border:1.5px solid var(--ink);border-radius:20px;padding:5px 12px;cursor:pointer;text-transform:uppercase;letter-spacing:.03em;}
 .timer{z-index:5;}
+.tabbadge{display:inline-block;min-width:18px;padding:1px 6px;border-radius:10px;font-size:0.66rem;font-weight:700;margin-left:6px;text-align:center;line-height:1.4;}
 .fbar{margin-bottom:14px;}
 .fbar-row{display:flex;gap:6px;}
 .fbar-row select{flex:1 1 0;min-width:0;width:auto;padding:9px 6px;font-size:0.78rem;}
@@ -2456,6 +2457,24 @@ function dueSummaryCard(titleHtml, openQ, inProg, testsN, idPrefix){
   });
   return box;
 }
+// Small badge on a tab: how many items are overdue or due today (0 when none). Red if any is overdue, amber if only due today.
+function tabBadgeHtml(role, id){
+  let items=null;
+  if(role==='child'){
+    const cid=state.currentChild;
+    if(id==='practice') items=state.pq.filter(q=>!q.testId && !doneRec(cid,q.id));
+    else if(id==='tests') items=openTestsFor(cid);
+  } else if(role==='parent'){
+    if(id==='questions') items=state.pq.filter(q=>state.children.length>0 && !state.children.every(c=>doneRec(c.id,q.id)));
+    else if(id==='tests') items=state.ptests.filter(t=>testQuestions(t).length>0 && state.children.some(c=>{ const r=runRec(c.id,t.id); return !(r && r.finishedAt); }));
+  }
+  if(!items) return '';
+  const t0=today(); let over=0, now=0;
+  items.forEach(i=>{ if(!i.due) return; if(i.due<t0) over++; else if(i.due===t0) now++; });
+  const n=over+now;
+  const style = over ? 'background:var(--bad);color:#0A0A0A;' : (now ? 'background:var(--mid-text);color:#0A0A0A;' : 'background:transparent;color:var(--ink-soft);border:1px solid var(--ink-soft);padding:0 5px;');
+  return `<span class="tabbadge" style="${style}">${n}</span>`;
+}
 function openTestsFor(cid){
   return state.ptests.filter(t=>{ const r=runRec(cid,t.id); return testQuestions(t).length>0 && !(r && r.finishedAt); });
 }
@@ -2654,7 +2673,7 @@ function render(){
   if(!tabs.some(t=>t[0]===state.tab)) state.tab=defaultTabFor(state.role);
   const nav=el(`<nav class="tabs"></nav>`);
   tabs.forEach(([id,label])=>{
-    const b=el(`<button class="${state.tab===id?'active':''}">${label}</button>`);
+    const b=el(`<button class="${state.tab===id?'active':''}">${label}${tabBadgeHtml(state.role,id)}</button>`);
     b.addEventListener('click', ()=>setTab(id));
     nav.appendChild(b);
   });
