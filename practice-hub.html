@@ -212,8 +212,6 @@ code{font-family:var(--font-mono);font-size:0.8em;background:var(--tag-diff-bg);
 .pill.overdue{background:var(--bad-bg);color:var(--bad);}
 .pill.ontime{background:var(--good-bg);color:var(--good);}
 .pill.late{background:var(--mid-bg);color:var(--mid-text);}
-.card.overdue{border-color:var(--bad);background:linear-gradient(var(--bad-bg),var(--bad-bg)),var(--paper-card);}
-.card.soon{border-color:var(--mid-text);background:linear-gradient(var(--mid-bg),var(--mid-bg)),var(--paper-card);}
 .qhead{display:flex;flex-wrap:wrap;gap:4px 0;align-items:center;margin-bottom:4px;}
 .qimg{max-width:100%;max-height:360px;border-radius:5px;border:1px solid var(--line);margin:4px 0 10px;display:block;cursor:zoom-in;background:#fff;}
 .q-clip{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}
@@ -1778,7 +1776,7 @@ function renderTestsParent(){
       return `<div class="mini" style="margin-top:3px;"><span style="color:${col};font-weight:600;">${esc(c.name)}</span> — ${esc(txt)}</div>`;
     }).join('');
     const pend=isPending('test',t.id);
-    const card=el(`<div class="card ${finishedAll?'':dueClass(t.due,false)}" style="padding:14px 16px;">
+    const card=el(`<div class="card" style="padding:14px 16px;">
       <div class="qhead">${subs}${pill}</div>
       <div style="font-weight:600;margin:4px 0;">${esc(t.title)}</div>
       <div class="mini">${qs.length} question${qs.length===1?'':'s'} · ${t.timeLimitMins?t.timeLimitMins+' min':'untimed'}</div>
@@ -2560,7 +2558,7 @@ function renderTestsChild(){
   const card=(t)=>{
     const r=runRec(cid,t.id), finished=r&&r.finishedAt, qs=testQuestions(t);
     const subs=[...new Set(qs.map(q=>q.subjectId))].map(id=>subjTag(subjById(id))).join('');
-    const c=el(`<div class="card ${finished?'':dueClass(t.due,false)}" style="padding:14px 16px;">
+    const c=el(`<div class="card" style="padding:14px 16px;">
       <div class="qhead">${subs}${t.due?duePill(t.due, finished?r.finishedAt:null):''}</div>
       <div style="font-weight:600;margin:4px 0;">${esc(t.title)}</div>
       <div class="mini">${qs.length} question${qs.length===1?'':'s'} · ${t.timeLimitMins?t.timeLimitMins+' min':'untimed'}</div>
