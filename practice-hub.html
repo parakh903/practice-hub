@@ -1036,6 +1036,18 @@ function cmpDue(a,b){
   return ad<bd ? -1 : ad>bd ? 1 : (a.createdAt||0)-(b.createdAt||0);
 }
 
+// ---------- "only on the day" ----------
+// A standalone question with dayOnly counts on its due date alone: not done by midnight = missed, for good.
+function isDayOnly(q){ return !!(q.dayOnly && q.due && !q.testId); }
+function isGone(cid,q){ return isDayOnly(q) && q.due<today() && !doneRec(cid,q.id); }   // no longer open for this child
+function isMissed(cid,q){   // gone, and the child was already added by that day
+  if(!isGone(cid,q)) return false;
+  const c=state.children.find(x=>x.id===cid);
+  return !c || !c.createdAt || q.due>=ymd(new Date(c.createdAt));
+}
+let shownDay=today();
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && today()!==shownDay){ shownDay=today(); if(state.loaded) scheduleRender(); } });
+
 // ---------- subject helpers ----------
 function subjById(id){ return state.subjects.find(s=>s.id===id); }
 function subjTag(sub){
@@ -1242,20 +1254,26 @@ function tableSubjects(filterName, found){
   if(filterName) return [filterName];
   return [...new Set([...state.subjects.map(x=>x.name), ...found])];
 }
-const DONE_HEADS=['Done','On time','Late'];
+const DONE_HEADS=['Done','On time','Late','Missed'];
 const OPEN_HEADS=['All','Over&shy;due','Today','Tmrw','Started'];
 function openCell(list, childId){
   const t0=today(), d=new Date(); d.setDate(d.getDate()+1); const t1=ymd(d);
-  const l=list.filter(q=>!doneRec(childId,q.id));
+  const l=list.filter(q=>!doneRec(childId,q.id) && !isGone(childId,q));
   return {n:l.length, x:[l.filter(q=>q.due && q.due<t0).length, l.filter(q=>q.due===t0).length, l.filter(q=>q.due===t1).length, l.filter(q=>!q.testId && progRec(childId,q.id)).length]};
 }
-function doneCell(recs, childId, name){
+function missedList(){
+  const out=[];
+  state.pq.forEach(q=>state.children.forEach(c=>{ if(isMissed(c.id,q)){ const sb=subjById(q.subjectId); out.push({q, childId:c.id, day:q.due, subj:sb?sb.name:'Other'}); } }));
+  return out;
+}
+function doneCell(recs, childId, name, missed){
   const l=recs.filter(r=>r.childId===childId && (r.subjectName||'Other')===name), late=l.filter(r=>r.due && !r.onTime).length;
-  return {n:l.length, x:[l.length-late, late]};
+  return {n:l.length, x:[l.length-late, late, missed.filter(m=>m.childId===childId && m.subj===name).length]};
 }
 function kidChips(q){
   return state.children.map(c=>{
     const r=doneRec(c.id,q.id), col=childColor(c.id);
+    if(isMissed(c.id,q)) return `<span class="kid" style="color:var(--bad);border-color:var(--bad);">${esc(c.name)} ✗ missed</span>`;
     const pr=!r && !q.testId && progRec(c.id,q.id);
     return `<span class="kid" style="color:${col};border-color:${col};${(r||pr)?`background:${childColorBg(c.id)};`:'opacity:.55;'}">${esc(c.name)} ${r?'✓ '+formatDate(r.doneAt)+((r.workedDays&&r.workedDays.length>1)?' · '+nDays(r.workedDays.length):''):(pr?'◐ in progress · '+nDays(progDays(pr).length)+' ('+daysText(progDays(pr))+')':'–')}</span>`;
   }).join('');
@@ -1359,7 +1377,7 @@ async function deleteSubject(s){
 function defaultDue(){ const d=new Date(); d.setDate(d.getDate()+7); return ymd(d); }   // 1 week from today; can be changed or cleared
 const DAYNAMES=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 function repDefaults(){ const e=new Date(); e.setDate(e.getDate()+27); return {rep:'none', repDays:[], repFrom:today(), repTo:ymd(e), multi:[], dueMode:'same', repAuto:false, dmTouched:false}; }
-function blankQForm(){ return Object.assign({editId:null, subjectId:'', text:'', img:null, answerText:'', answerImg:null, due:defaultDue(), createdAt:null, testId:null, seriesId:null, seriesNote:null}, repDefaults()); }
+function blankQForm(){ return Object.assign({editId:null, subjectId:'', text:'', img:null, answerText:'', answerImg:null, due:defaultDue(), createdAt:null, testId:null, seriesId:null, seriesNote:null, dayOnly:false, wasDayOnly:false, origDue:'', scope:'one'}, repDefaults()); }
 // every due date a repeat rule produces (Monday = 0)
 function seriesDates(f){
   if(f.rep==='none' || !f.repFrom || !f.repTo || f.repFrom>f.repTo) return [];
@@ -1384,7 +1402,7 @@ function seriesNote(f, dates){
 let qForm=blankQForm();
 function startEditQuestion(q){
   qForm={editId:q.id, subjectId:q.subjectId, text:q.text||'', img:q.img||null, answerText:q.answerText||'', answerImg:q.answerImg||null,
-    due:q.due||'', createdAt:q.createdAt||Date.now(), testId:q.testId||null, seriesId:q.seriesId||null, seriesNote:q.seriesNote||null, ...repDefaults()};
+    due:q.due||'', createdAt:q.createdAt||Date.now(), testId:q.testId||null, seriesId:q.seriesId||null, seriesNote:q.seriesNote||null, dayOnly:!!q.dayOnly, wasDayOnly:!!q.dayOnly, origDue:q.due||'', scope:'one', ...repDefaults()};
   state.qFormError=''; collapsedSections['q-form']=false; render();
   const f=document.getElementById('qf-text'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'});
 }
@@ -1393,6 +1411,8 @@ async function saveQuestion(){
   if(!state.subjects.length){ state.qFormError='Add a subject first.'; render(); return; }
   const subjectId = qForm.subjectId && subjById(qForm.subjectId) ? qForm.subjectId : state.subjects[0].id;
   if(!qForm.text.trim()){ state.qFormError='Add the question text.'; render(); return; }
+  const perDayDates=!qForm.editId && qForm.dueMode==='day' && (qForm.multi.length || qForm.rep!=='none');
+  if(qForm.dayOnly && !qForm.testId && !qForm.due && !perDayDates){ state.qFormError='“Only on the day” needs a due date.'; render(); return; }
   if(!qForm.editId && qForm.multi.length){ await saveMulti(subjectId); return; }
   if(!qForm.editId && qForm.rep!=='none'){ await saveSeries(subjectId); return; }
   const rec={subjectId, text:qForm.text.trim(), due:qForm.due||null, createdAt:qForm.editId?qForm.createdAt:Date.now(), testId:qForm.testId||null};
@@ -1400,11 +1420,16 @@ async function saveQuestion(){
   if(qForm.img) rec.img=qForm.img;
   if(qForm.answerText.trim()) rec.answerText=qForm.answerText.trim();
   if(qForm.answerImg) rec.answerImg=qForm.answerImg;
+  if(qForm.dayOnly && !rec.testId) rec.dayOnly=true;
+  const later=(qForm.editId && qForm.seriesId && qForm.scope==='later' && qForm.dayOnly!==qForm.wasDayOnly && qForm.origDue)
+    ? state.pq.filter(q=>q.id!==qForm.editId && q.seriesId===qForm.seriesId && !q.testId && q.due && q.due>=qForm.origDue) : [];
+  const flag=qForm.dayOnly;
   if(JSON.stringify(rec).length>900000){ state.qFormError='Images are too large together — remove one.'; render(); return; }
   const id=qForm.editId||uid();
   if(qForm.editId) collapsedSections['q-form']=true;
   qForm=blankQForm(); state.qFormError=''; render();
   await db.collection('pquestions').doc(id).set(rec);
+  if(later.length) await batchWrite(later.map(q=>b=>b.update(db.collection('pquestions').doc(q.id), {dayOnly:flag})));
 }
 async function saveMulti(subjectId){
   const imgs=qForm.multi.slice(), n=imgs.length;
@@ -1418,12 +1443,12 @@ async function saveMulti(subjectId){
   const title=qForm.text.trim();
   const total=imgs.reduce((a,v)=>a+v.length,0);
   if(total>15000000){ state.qFormError='Those images add up to too much data \u2014 use fewer.'; render(); return; }
-  const sid=uid(), now=Date.now();
+  const sid=uid(), now=Date.now(), dayOnly=qForm.dayOnly;
   const note = qForm.dueMode==='day'
     ? `${n} images \u00b7 ${fmtShortDay(dues[0])}\u2013${fmtShortDay(dues[n-1])}`
     : `${n} images${dues[0]?` \u00b7 all due ${fmtShortDay(dues[0])}`:''}`;
   const ops=imgs.map((img,i)=>b=>b.set(db.collection('pquestions').doc(uid()),
-    {subjectId, text:`${title} (${i+1}/${n})`, img, due:dues[i], createdAt:now+i, testId:null, seriesId:sid, seriesNote:note}));
+    {subjectId, text:`${title} (${i+1}/${n})`, img, due:dues[i], createdAt:now+i, testId:null, seriesId:sid, seriesNote:note, ...(dayOnly?{dayOnly:true}:{})}));
   qForm=blankQForm(); state.qFormError=''; collapsedSections['q-form']=true; render();
   await batchWrite(ops, 8);
 }
@@ -1459,6 +1484,7 @@ async function saveSeries(subjectId){
   if(qForm.img) base.img=qForm.img;
   if(qForm.answerText.trim()) base.answerText=qForm.answerText.trim();
   if(qForm.answerImg) base.answerImg=qForm.answerImg;
+  if(qForm.dayOnly) base.dayOnly=true;
   const size=JSON.stringify(base).length;
   if(size>900000){ state.qFormError='Images are too large together \u2014 remove one.'; render(); return; }
   if(size*dates.length>15000000){ state.qFormError='With the image(s) copied onto every question that is too much data \u2014 use fewer dates or remove an image.'; render(); return; }
@@ -1482,6 +1508,8 @@ function renderQuestionForm(wrap){
       <div style="${perDay?'display:none;':''}"><label class="field" style="margin-top:0;">Due date (default: 1 week from today — change or clear)</label>
         <input type="date" id="qf-due" value="${esc(qForm.due)}"></div>
     </div>
+    ${qForm.testId?'':`<label class="checkbox-item" style="border:none;padding:10px 0 0;align-items:center;cursor:pointer;"><input type="checkbox" id="qf-day" ${qForm.dayOnly?'checked':''} style="width:20px;height:20px;flex:0 0 auto;"><span><strong>Only on the day</strong><br><span class="mini">Shows to the child on its due date. Not done by midnight = missed.</span></span></label>
+    ${(editing && qForm.seriesId && qForm.dayOnly!==qForm.wasDayOnly)?`<select id="qf-scope" style="margin-top:8px;"><option value="one" ${qForm.scope==='one'?'selected':''}>This one only</option><option value="later" ${qForm.scope==='later'?'selected':''}>This and all later repeats</option></select>`:''}`}
     ${editing?'':`<label class="field">Or: several images at once \u2014 one question each</label><div data-multi></div>
     <label class="field">${multi?`Due dates for these ${qForm.multi.length} questions`:'Due dates'}</label>
     <select id="qf-dm"><option value="day" ${qForm.dueMode==='day'?'selected':''}>One per day \u2014 each question gets its own due date (set below)</option><option value="same" ${qForm.dueMode==='same'?'selected':''}>Same due date for all (the date above)</option></select>`}
@@ -1504,6 +1532,8 @@ function renderQuestionForm(wrap){
     </div></div>`);
   card.querySelector('#qf-subject').addEventListener('change', e=>{ qForm.subjectId=e.target.value; });
   card.querySelector('#qf-due').addEventListener('change', e=>{ qForm.due=e.target.value; });
+  const dy=card.querySelector('#qf-day'); if(dy) dy.addEventListener('change', e=>{ qForm.dayOnly=e.target.checked; render(); });
+  const sc=card.querySelector('#qf-scope'); if(sc) sc.addEventListener('change', e=>{ qForm.scope=e.target.value; });
   const mm=card.querySelector('[data-multi]'); if(mm) mm.appendChild(multiImagePicker());
   const dm=card.querySelector('#qf-dm');
   if(dm) dm.addEventListener('change', e=>{ qForm.dueMode=e.target.value; qForm.dmTouched=true; qForm.repAuto=false; if(multi && qForm.dueMode==='day' && qForm.rep==='none') qForm.rep='daily'; render(); });
@@ -1569,7 +1599,7 @@ async function bulkImportQuestions(){
     if(seen.has(sig)){ dup++; return; }
     seen.add(sig);
     const ans=raw.answer||raw.answerKey||raw.answerText;
-    clean.push({sub, text:text.trim(), answerText:typeof ans==='string'?ans.trim():'', due:/^\d{4}-\d{2}-\d{2}$/.test(raw.due||'')?raw.due:null});
+    clean.push({sub, text:text.trim(), answerText:typeof ans==='string'?ans.trim():'', due:/^\d{4}-\d{2}-\d{2}$/.test(raw.due||'')?raw.due:null, dayOnly:!!(state.bulkDayOnly||raw.onlyOnDay===true)});
   });
   const notes=[]; if(dup) notes.push(`${dup} duplicate${dup===1?'':'s'} skipped`); if(skipped) notes.push(`${skipped} invalid (unknown subject or no text) skipped`);
   if(!clean.length){ state.bulkMsg='Nothing was added'+(notes.length?` — ${notes.join(', ')}`:'')+'.'; render(); return; }
@@ -1584,6 +1614,7 @@ async function bulkImportQuestions(){
   clean.forEach((c,i)=>{
     const rec={subjectId:c.sub.id, text:c.text, due:c.due, createdAt:now+i+1, testId};
     if(c.answerText) rec.answerText=c.answerText;
+    if(c.dayOnly && c.due && !testId) rec.dayOnly=true;
     ops.push(b=>b.set(db.collection('pquestions').doc(ids[i]), rec));
   });
   state.bulkText=''; state.bulkOk=true;
@@ -1597,11 +1628,13 @@ function renderBulkImport(wrap){
     <div class="mini" style="margin-bottom:8px;">Paste JSON from Claude. Subject must match an existing subject name. Put multiple-choice options inside <code>text</code>. <code>answer</code> and <code>due</code> (YYYY-MM-DD) are optional. For a whole test, wrap it as shown in the second example.</div>
     <textarea id="qb-text" style="min-height:120px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","text":"Solve 3x + 2 = 11","answer":"x = 3","due":"2026-12-20"}]'>${esc(state.bulkText)}</textarea>
     <div class="mini" style="margin-top:6px;font-family:var(--font-mono);">{"test":{"title":"Week 1","timeLimitMins":30,"due":"2026-12-20"},"questions":[ … ]}</div>
+    <label class="checkbox-item" style="border:none;padding:10px 0 0;align-items:center;cursor:pointer;"><input type="checkbox" id="qb-day" ${state.bulkDayOnly?'checked':''} style="width:20px;height:20px;flex:0 0 auto;"><span><strong>Only on the day</strong> <span class="mini">(questions with a due date, not tests)</span></span></label>
     <div style="margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
       <button class="btn" id="qb-go">Import</button>
       ${state.bulkMsg?`<span class="mini" style="color:${state.bulkOk?'var(--good)':'var(--bad)'};">${esc(state.bulkMsg)}</span>`:''}
     </div></div>`);
   card.querySelector('#qb-text').addEventListener('input', e=>{ state.bulkText=e.target.value; });
+  card.querySelector('#qb-day').addEventListener('change', e=>{ state.bulkDayOnly=e.target.checked; });
   card.querySelector('#qb-go').addEventListener('click', bulkImportQuestions);
   wrap.appendChild(card);
 }
@@ -1657,8 +1690,8 @@ function renderQuestionList(wrap){
   if(!scoped.length){ wrap.appendChild(el(`<div class="empty">No questions match this filter.</div>`)); return; }
   // First level: due date (Overdue, Today, Tomorrow, each later day, No due date). Second level: subject.
   // Questions every child has done go into one collapsed "Done" group at the bottom.
-  const isAllDone=q=>kidsF.length>0 && kidsF.every(c=>doneRec(c.id,q.id));
-  const lastDone=q=>Math.max(0,...kidsF.map(c=>(doneRec(c.id,q.id)||{}).doneAt||0));
+  const isAllDone=q=>kidsF.length>0 && kidsF.every(c=>doneRec(c.id,q.id) || isGone(c.id,q));
+  const lastDone=q=>Math.max(0,...kidsF.map(c=>(doneRec(c.id,q.id)||{}).doneAt||(isGone(c.id,q)?new Date(q.due+'T23:59:00').getTime():0)));
   const open=scoped.filter(q=>!isAllDone(q)), done=scoped.filter(isAllDone).sort((a,b)=>lastDone(b)-lastDone(a));
   { // open questions per subject, split by when they are due
     const nameOf=q=>(subjById(q.subjectId)||{}).name||'Other';
@@ -1668,11 +1701,11 @@ function renderQuestionList(wrap){
   }
     const mkCard=q=>{
       const test=q.testId ? state.ptests.find(t=>t.id===q.testId) : null;
-      const allDone = kidsF.length>0 && kidsF.every(c=>doneRec(c.id,q.id));
+      const allDone = kidsF.length>0 && kidsF.every(c=>doneRec(c.id,q.id) || isGone(c.id,q));
       const pend=isPending('question',q.id);
       const card=el(`<div class="card qcard" id="pq-${q.id}" style="border-left:5px solid ${(subjById(q.subjectId)||{color:'#8A96A3'}).color};padding:14px 16px;">
         <div class="qhead">${subjTag(subjById(q.subjectId))}${test?`<span class="tag diff">In test: ${esc(test.title)}</span>`:''}
-          ${q.seriesId?`<span class="tag diff">🔁 ${esc(q.seriesNote||'Repeats')}</span>`:''}${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
+          ${q.seriesId?`<span class="tag diff">🔁 ${esc(q.seriesNote||'Repeats')}</span>`:''}${isDayOnly(q)?'<span class="tag diff">Only on the day</span>':''}${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
         <div class="q-prompt q-clip">${esc(q.text)}</div>
         ${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image" style="max-height:180px;">`:''}
         ${q.answerImg?`<div class="mini">Answer key image (tap to enlarge)</div><img class="qimg" src="${q.answerImg}" data-zoom alt="answer key image" style="max-height:120px;">`:''}
@@ -1710,7 +1743,7 @@ function renderQuestionList(wrap){
   });
   if(done.length){
     const gk='q:done', isOpen=state.doneGroupOpen.has(gk);
-    const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">\u25be</span> ${kidsF.length===1?'Done by '+esc(kidsF[0].name):'Done by everyone'} (${done.length})</div>`);
+    const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">\u25be</span> ${done.some(q=>kidsF.some(c=>isGone(c.id,q)))?'Done or missed':(kidsF.length===1?'Done by '+esc(kidsF[0].name):'Done by everyone')} (${done.length})</div>`);
     head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(gk):state.doneGroupOpen.add(gk); render(); });
     wrap.appendChild(head);
     if(isOpen) done.forEach(mkCard);
@@ -1736,7 +1769,7 @@ async function saveTest(){
   const mins=Number(tForm.timeLimitMins);
   const rec={title:tForm.title.trim(), timeLimitMins:mins>0?mins:null, due:tForm.due||null, createdAt:tForm.editId?tForm.createdAt:Date.now(), questionIds:tForm.ids.slice()};
   const ops=[b=>b.set(db.collection('ptests').doc(id), rec)];
-  tForm.ids.forEach(qid=>{ if(!prev.includes(qid)) ops.push(b=>b.update(db.collection('pquestions').doc(qid), {testId:id})); });
+  tForm.ids.forEach(qid=>{ if(!prev.includes(qid)) ops.push(b=>b.update(db.collection('pquestions').doc(qid), {testId:id, dayOnly:false})); });
   prev.forEach(qid=>{ if(!tForm.ids.includes(qid)) ops.push(b=>b.update(db.collection('pquestions').doc(qid), {testId:null})); });
   tForm=blankTForm(); state.tFormError=''; render();
   await batchWrite(ops);
@@ -1905,17 +1938,18 @@ function renderResults(){
   state.done.forEach(r=>{
     if(r.workedDays && r.workedDays.length>1) r.workedDays.forEach(d=>{ if(d!==r.doneDay) addWork(r.childId,r.qid,d,'finished',r.subjectId,r.subjectName||'Other',r.qText,r.doneAt); });
   });
-  if(!recs.length && !runs.length && !work.length){ app.appendChild(el(`<div class="empty">${(per!=='all'||subjF!=='All'||!isAll)?'Nothing done for this selection.':'Nothing done yet. Results start fresh from the redesign.'}</div>`)); return; }
+  const missed=missedList().filter(m=>(isAll||m.childId===cid) && (subjF==='All'||m.q.subjectId===subjF) && inRange(m.day));
+  if(!recs.length && !runs.length && !work.length && !missed.length){ app.appendChild(el(`<div class="empty">${(per!=='all'||subjF!=='All'||!isAll)?'Nothing done for this selection.':'Nothing done yet. Results start fresh from the redesign.'}</div>`)); return; }
   const late=recs.filter(r=>r.due && !r.onTime).length, onTime=recs.length-late;
-  const rNames=tableSubjects(subjF==='All'?'':(subjById(subjF)||{}).name, recs.map(r=>r.subjectName||'Other'));
-  const rTable=countTable(state.children.filter(c=>isAll||c.id===cid), rNames, DONE_HEADS, (c,n)=>doneCell(recs,c.id,n));
-  app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} question${recs.length===1?'':'s'} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late${runs.length?` · ${runs.length} test${runs.length===1?'':'s'}`:''}</span>
+  const rNames=tableSubjects(subjF==='All'?'':(subjById(subjF)||{}).name, [...recs.map(r=>r.subjectName||'Other'), ...missed.map(m=>m.subj)]);
+  const rTable=countTable(state.children.filter(c=>isAll||c.id===cid), rNames, DONE_HEADS, (c,n)=>doneCell(recs,c.id,n,missed));
+  app.appendChild(el(`<div class="card" style="padding:12px 16px;"><span class="score-pill high">${recs.length} question${recs.length===1?'':'s'} done</span> <span class="mini" style="margin-left:8px;">${onTime} on time · ${late} late · ${missed.length} missed${runs.length?` · ${runs.length} test${runs.length===1?'':'s'}`:''}</span>
     <div>${rTable}</div></div>`));
   // One card per question (like the Questions tab), listing only the answers of children who did it.
   // The card sits under the day of the most recent completion.
   const byQ={};
   recs.forEach(r=>{ (byQ[r.qid]=byQ[r.qid]||[]).push(r); });
-  const days={}; const dayObj=d=>(days[d]=days[d]||{items:[],runs:[],work:[]});
+  const days={}; const dayObj=d=>(days[d]=days[d]||{items:[],runs:[],work:[],missed:[]});
   Object.keys(byQ).forEach(qid=>{
     const list=byQ[qid].sort((a,b)=>a.doneAt-b.doneAt), last=list[list.length-1];
     const d=last.doneDay||ymd(new Date(last.doneAt));
@@ -1923,14 +1957,21 @@ function renderResults(){
   });
   runs.forEach(r=>{ const d=ymd(new Date(r.finishedAt)); dayObj(d).runs.push(r); });
   work.forEach(w=>{ dayObj(w.day).work.push(w); });
+  missed.forEach(m=>{ const list=dayObj(m.day).missed, hit=list.find(x=>x.q.id===m.q.id); if(hit) hit.kids.push(m.childId); else list.push({q:m.q, subj:m.subj, kids:[m.childId]}); });
   const keys=Object.keys(days).sort().reverse();
   keys.slice(0, per==='all' ? state.resultsDays : keys.length).forEach(day=>{
     const g=days[day];
     const nDone=g.items.reduce((n,it)=>n+it.list.length,0);
-    app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">${g.items.length?` · ${g.items.length} done`:''}${g.work.length?` · ${g.work.length} worked on`:''}${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}</span></div>`));
+    app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">${g.items.length?` · ${g.items.length} done`:''}${g.work.length?` · ${g.work.length} worked on`:''}${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}${g.missed.length?` · ${g.missed.length} missed`:''}</span></div>`));
     g.runs.forEach(r=>{
       app.appendChild(el(`<div class="card" style="padding:10px 14px;">${isAll?kidTag(r.childId):''}<span class="tag diff">Test</span> <strong>${esc(r.title||'Test')}</strong>
         <div class="mini" style="margin-top:4px;">Time taken ${esc(fmtDuration(r.timeTakenSec))} · ${r.doneCount}/${r.total} questions done${r.due?` · ${r.onTime?'on time':'late'}`:''}</div></div>`));
+    });
+    g.missed.forEach(m=>{
+      app.appendChild(el(`<div class="card ritem" style="border-left:5px dashed var(--bad);padding:12px 16px;">
+        <div class="qhead">${subjTag(subjById(m.q.subjectId))}<span class="pill overdue">Missed</span></div>
+        <div class="q-prompt" style="margin:0 0 6px;">${esc(m.q.text)}</div>${m.q.img?`<img class="qimg" src="${m.q.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
+        <div>${m.kids.map(kidTag).join('')}</div></div>`));
     });
     const bySubj={};
     g.items.forEach(it=>{ const k=it.last.subjectName||'Other'; (bySubj[k]=bySubj[k]||[]).push(it); });
@@ -2007,27 +2048,29 @@ function renderSummary(){
   state.done.forEach(r=>{
     if(r.workedDays && r.workedDays.length>1) r.workedDays.forEach(d=>{ if(d!==r.doneDay && inRange(d) && okC(r.childId) && okS(r.subjectName||'Other')) work.push({childId:r.childId, qid:r.qid, day:d, subj:r.subjectName||'Other'}); });
   });
-  if(!recs.length && !work.length){ app.appendChild(el(`<div class="empty">Nothing done in this period.</div>`)); return; }
+  const missed=missedList().filter(m=>inRange(m.day) && okC(m.childId) && okS(m.subj));
+  if(!recs.length && !work.length && !missed.length){ app.appendChild(el(`<div class="empty">Nothing done in this period.</div>`)); return; }
 
   // totals for the period
-  const sNames=tableSubjects(sSubj==='All'?'':sSubjName, recs.map(r=>r.subjectName||'Other'));
+  const sNames=tableSubjects(sSubj==='All'?'':sSubjName, [...recs.map(r=>r.subjectName||'Other'), ...missed.map(m=>m.subj)]);
   app.appendChild(el(`<div class="card" style="padding:14px 16px;">
     <span class="score-pill high">${recs.length} question${recs.length===1?'':'s'} done</span>
-    <div>${countTable(state.children.filter(c=>okC(c.id)), sNames, DONE_HEADS, (c,n)=>doneCell(recs,c.id,n))}</div></div>`));
+    <div>${countTable(state.children.filter(c=>okC(c.id)), sNames, DONE_HEADS, (c,n)=>doneCell(recs,c.id,n,missed))}</div></div>`));
 
   // per day -> per subject -> per child
   const days={};
-  const dayObj=d=>(days[d]=days[d]||{done:{}, work:{}});
+  const dayObj=d=>(days[d]=days[d]||{done:{}, work:{}, missed:{}});
   const bump=(obj,subj,cid,key)=>{ ((obj[subj]=obj[subj]||{})[cid]=(obj[subj][cid]||new Set())).add(key); };
   recs.forEach(r=>{ bump(dayObj(r.doneDay||ymd(new Date(r.doneAt))).done, r.subjectName||'Other', r.childId, r.qid); });
   work.forEach(w=>{ bump(dayObj(w.day).work, w.subj, w.childId, w.qid); });
+  missed.forEach(m=>{ bump(dayObj(m.day).missed, m.subj, m.childId, m.q.id); });
   const keys=Object.keys(days).sort().reverse();
   const limit=per==='all' ? (state.summaryDays||30) : keys.length;
   keys.slice(0,limit).forEach(day=>{
     const g=days[day];
     const total=Object.values(g.done).reduce((n,byChild)=>n+Object.values(byChild).reduce((m,set)=>m+set.size,0),0);
     const card=el(`<div class="card" style="padding:12px 16px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><strong>${esc(fmtDay(day))}</strong>${total?`<span class="score-pill high">${total} done</span>`:`<span class="mini">no questions finished</span>`}</div></div>`);
-    const names=[...new Set([...Object.keys(g.done), ...Object.keys(g.work)])].sort((a,b)=>{
+    const names=[...new Set([...Object.keys(g.done), ...Object.keys(g.work), ...Object.keys(g.missed)])].sort((a,b)=>{
       const ia=state.subjects.findIndex(x=>x.name===a), ib=state.subjects.findIndex(x=>x.name===b);
       return (ia<0?99:ia)-(ib<0?99:ib);
     });
@@ -2036,8 +2079,9 @@ function renderSummary(){
       const chips=state.children.map(c=>{
         const d=g.done[n]&&g.done[n][c.id] ? g.done[n][c.id].size : 0;
         const w=g.work[n]&&g.work[n][c.id] ? g.work[n][c.id].size : 0;
+        const x=g.missed[n]&&g.missed[n][c.id] ? g.missed[n][c.id].size : 0;
         const cc=childColor(c.id);
-        return (d?`<span class="kid" style="color:${cc};border-color:${cc};background:${childColorBg(c.id)};">${esc(c.name)} ${d} done</span>`:'')
+        return (x?`<span class="kid" style="color:var(--bad);border-color:var(--bad);">${esc(c.name)} ${x} missed</span>`:'') + (d?`<span class="kid" style="color:${cc};border-color:${cc};background:${childColorBg(c.id)};">${esc(c.name)} ${d} done</span>`:'')
              + (w?`<span class="kid" style="color:${cc};border-color:${cc};border-style:dashed;">${esc(c.name)} ${w} worked on</span>`:'');
       }).join('');
       card.appendChild(el(`<div class="sum-row" style="align-items:flex-start;"><span style="flex:0 0 auto;">${subjTag(sub||{name:n,color:col})}</span><div class="kids" style="flex:1;justify-content:flex-end;">${chips}</div></div>`));
@@ -2093,7 +2137,7 @@ function renderReports(){
   section('rep-out','1 \u00b7 Outstanding now',()=>{
     const t0=today();
     kids.forEach(c=>{
-      const openQs=state.pq.filter(q=>!q.testId && !doneRec(c.id,q.id));
+      const openQs=state.pq.filter(q=>!q.testId && !doneRec(c.id,q.id) && !isGone(c.id,q));
       const overdue=openQs.filter(q=>q.due && q.due<t0).sort(cmpDue);
       const soon=openQs.filter(q=>q.due && q.due>=t0 && dayDiff(t0,q.due)<=3).sort(cmpDue);
       const stuck=openQs.filter(q=>{ const pr=progRec(c.id,q.id); if(!pr) return false; const ds=progDays(pr).sort(); return dayDiff(ds[ds.length-1],t0)>=3; });
@@ -2143,7 +2187,8 @@ function renderReports(){
     kids.forEach(c=>{
       const recs=state.done.filter(r=>r.childId===c.id && r.due && inRange(dayOf(r)));
       const on=recs.filter(r=>r.onTime).length;
-      let html=`<div>${kidHead(c)} <span class="mini">\u00b7 ${recs.length?`${Math.round(on/recs.length*100)}% on time (${on} of ${recs.length})`:'no questions with a due date finished in this period'}</span></div>`;
+      const nMiss=missedList().filter(m=>m.childId===c.id && inRange(m.day)).length;
+      let html=`<div>${kidHead(c)} <span class="mini">${nMiss?`\u00b7 ${nMiss} missed `:''}\u00b7 ${recs.length?`${Math.round(on/recs.length*100)}% on time (${on} of ${recs.length})`:'no questions with a due date finished in this period'}</span></div>`;
       subjOrder([...new Set(recs.map(r=>r.subjectName||'Other'))]).forEach(n=>{
         const rs=recs.filter(r=>(r.subjectName||'Other')===n), o=rs.filter(r=>r.onTime).length, pc=Math.round(o/rs.length*100);
         html+=`<div style="margin-top:10px;"><div style="display:flex;justify-content:space-between;gap:8px;"><span class="tag" style="background:${subjColor(n)}2B;color:${subjColor(n)};">${esc(n)}</span><span class="mini">${o}/${rs.length} on time \u00b7 ${pc}%</span></div>
@@ -2390,6 +2435,7 @@ async function setProgress(q,on){
 }
 async function finishQuestion(q){
   const cid=state.currentChild, d=state.doneOpen;
+  if(isGone(cid,q)){ state.doneOpen=null; alert('That was for yesterday or earlier, so it can no longer be marked done.'); render(); return; }
   const now=Date.now(), sub=subjById(q.subjectId);
   const rec={childId:cid, qid:q.id, subjectId:q.subjectId, subjectName:sub?sub.name:'', qText:(q.text||'').slice(0,200),
     addedAt:q.createdAt||null, due:q.due||null, doneAt:now, doneDay:ymd(new Date(now)), testId:q.testId||null};
@@ -2432,7 +2478,7 @@ function questionItem(q, opts){
   opts=opts||{};
   const cid=state.currentChild, rec=doneRec(cid,q.id), sub=subjById(q.subjectId);
   const card=el(`<div class="card qcard" id="q-${q.id}" style="border-left:5px solid ${sub?sub.color:'var(--line)'};">
-    <div class="qhead">${opts.label?`<span class="tag diff">${esc(opts.label)}</span>`:''}${subjTag(sub)}${q.due?duePill(q.due, rec?rec.doneAt:null):''}${(!rec&&!q.testId&&progRec(cid,q.id))?`<span class="pill soon">In progress \u00b7 ${nDays(progDays(progRec(cid,q.id)).length)}</span>`:''}</div>
+    <div class="qhead">${opts.label?`<span class="tag diff">${esc(opts.label)}</span>`:''}${subjTag(sub)}${(!rec&&isDayOnly(q))?'<span class="pill soon">Today only</span>':(q.due?duePill(q.due, rec?rec.doneAt:null):'')}${(!rec&&!q.testId&&progRec(cid,q.id))?`<span class="pill soon">In progress \u00b7 ${nDays(progDays(progRec(cid,q.id)).length)}</span>`:''}</div>
     <div class="q-prompt">${esc(q.text)}</div>${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image">`:''}
     <div data-act></div></div>`);
   const act=card.querySelector('[data-act]');
@@ -2447,7 +2493,7 @@ function questionItem(q, opts){
   } else {
     const pr0=q.testId ? null : progRec(cid,q.id), inProg=!!pr0;
     const loggedToday=inProg && progDays(pr0).includes(today());
-    const row=el(`<div style="margin-top:6px;"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button class="btn" data-done>Done</button>${q.testId?'':(!inProg?`<button class="btn secondary" data-start>Working on it</button>`:(loggedToday?`<button class="btn secondary" disabled>\u2713 Worked on it today</button>`:`<button class="btn secondary" data-log>Worked on it today</button>`))}</div>${inProg?`<div class="link" data-undo style="margin-top:8px;display:inline-block;">not started after all</div>`:''}</div>`);
+    const row=el(`<div style="margin-top:6px;"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button class="btn" data-done>Done</button>${(q.testId||isDayOnly(q))?'':(!inProg?`<button class="btn secondary" data-start>Working on it</button>`:(loggedToday?`<button class="btn secondary" disabled>\u2713 Worked on it today</button>`:`<button class="btn secondary" data-log>Worked on it today</button>`))}</div>${inProg?`<div class="link" data-undo style="margin-top:8px;display:inline-block;">not started after all</div>`:''}</div>`);
     row.querySelector('[data-done]').addEventListener('click', ()=>{ state.doneOpen={qid:q.id, text:'', img:null}; render(); const n=document.getElementById('q-'+q.id); if(n) n.scrollIntoView({block:'center'}); });
     const bs=row.querySelector('[data-start]'); if(bs) bs.addEventListener('click', ()=>setProgress(q,true));
     const bl=row.querySelector('[data-log]'); if(bl) bl.addEventListener('click', ()=>logToday(q));
@@ -2467,7 +2513,7 @@ function tabBadgeHtml(role, id){
   let items=null;
   if(role==='child'){
     const cid=state.currentChild;
-    if(id==='practice') items=state.pq.filter(q=>!q.testId && !doneRec(cid,q.id));
+    if(id==='practice') items=state.pq.filter(q=>!q.testId && !doneRec(cid,q.id) && !isGone(cid,q));
     else if(id==='tests') items=openTestsFor(cid);
   } else if(role==='parent'){
     if(id==='questions') items=state.pq.filter(q=>state.children.length>0 && !state.children.every(c=>doneRec(c.id,q.id)));
@@ -2486,7 +2532,7 @@ function renderPractice(){
   const app=document.getElementById('app');
   const cid=state.currentChild;
   const standalone=state.pq.filter(q=>!q.testId);
-  const openQ=standalone.filter(q=>!doneRec(cid,q.id)).sort(cmpDue);
+  const openQ=standalone.filter(q=>!doneRec(cid,q.id) && !isGone(cid,q) && !(isDayOnly(q) && q.due>today())).sort(cmpDue);
   const openT=openTestsFor(cid).sort(cmpDue);
   const total=openQ.length+openT.length;
 
