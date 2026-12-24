@@ -504,33 +504,48 @@ async function deleteReferenceNote(id){
   await db.collection('reference').doc(id).delete();
 }
 
-async function bulkImportReference(){
-  state.refBulkMsg='';
+// Reference import: read a file or pasted text, show what would change, write only after Confirm.
+// A note matches on subject + title. Matches are updated in place (same id and date added); fields missing from the file are kept.
+const refSig = n => n.subject+'|'+(n.title||'').trim().toLowerCase().replace(/\s+/g,' ');
+function planReferenceImport(items){
+  const existing=new Map();
+  state.reference.forEach(n=>{ if(!existing.has(refSig(n))) existing.set(refSig(n), n); });
+  const plan={add:[], update:[], same:0, invalid:0, repeated:0}, seen=new Set(), now=Date.now();
+  for(const raw of items){
+    if(!raw || !SUBJECTS.includes(raw.subject) || typeof raw.title!=='string' || !raw.title.trim() || !raw.content){ plan.invalid++; continue; }
+    const sig=refSig(raw);
+    if(seen.has(sig)){ plan.repeated++; continue; }
+    seen.add(sig);
+    const old=existing.get(sig);
+    if(old){
+      const n=Object.assign({}, old);
+      ['topic','content','tags','diagramSvg'].forEach(k=>{ if(raw[k]) n[k]=raw[k]; });
+      if(['topic','content','tags','diagramSvg'].some(k=>(n[k]||'')!==(old[k]||''))) plan.update.push(n); else plan.same++;
+    } else {
+      const n={id:uid(), subject:raw.subject, topic:raw.topic||'', title:raw.title, content:raw.content, tags:raw.tags||'', createdAt:now+plan.add.length};
+      if(raw.diagramSvg) n.diagramSvg=raw.diagramSvg;
+      plan.add.push(n);
+    }
+  }
+  return plan;
+}
+function previewReferenceImport(text){
+  state.refBulkMsg=''; state.refPlanItems=null;
   let items;
-  try{ items = JSON.parse(state.refBulkText); }
+  try{ items = JSON.parse(String(text).replace(/^\uFEFF/,'')); }
   catch(e){ state.refBulkMsg='Could not read that — check it\'s valid JSON (starts with [ and ends with ]).'; render(); return; }
   if(!Array.isArray(items) || items.length===0){ state.refBulkMsg='Expected a list in [ ] brackets.'; render(); return; }
-  const normalize = s => (s||'').trim().toLowerCase().replace(/\s+/g,' ');
-  const existingSigs = new Set(state.reference.map(n => n.subject+'|'+normalize(n.title)));
-  let added=0, skipped=0, duplicates=0;
-  for(const raw of items){
-    if(!raw || !SUBJECTS.includes(raw.subject) || !raw.title || !raw.content){ skipped++; continue; }
-    const sig = raw.subject+'|'+normalize(raw.title);
-    if(existingSigs.has(sig)){ duplicates++; continue; }
-    const n={id:uid(), subject:raw.subject, topic:raw.topic||'', title:raw.title, content:raw.content,
-      tags:raw.tags||'', createdAt:Date.now()+added};
-    if(raw.diagramSvg) n.diagramSvg=raw.diagramSvg;
-    await db.collection('reference').doc(n.id).set(n);
-    existingSigs.add(sig);
-    added++;
-  }
-  state.refBulkText='';
-  const notes=[];
-  if(duplicates) notes.push(`${duplicates} duplicate${duplicates===1?'':'s'} skipped`);
-  if(skipped) notes.push(`${skipped} invalid item${skipped===1?'':'s'} skipped`);
-  state.refBulkMsg = added>0
-    ? `Added ${added} note${added===1?'':'s'}${notes.length?` (${notes.join(', ')})`:''}.`
-    : `Nothing was added${notes.length?` — ${notes.join(', ')}`:''}.`;
+  state.refPlanItems=items; render();
+}
+async function confirmReferenceImport(){
+  if(!state.refPlanItems) return;
+  const plan=planReferenceImport(state.refPlanItems);
+  state.refPlanItems=null; state.refBulkMsg='Saving…'; render();
+  try{
+    await batchWrite(plan.add.concat(plan.update).map(n=>b=>b.set(db.collection('reference').doc(n.id), n)));
+    state.refBulkText='';
+    state.refBulkMsg=`Done: ${plan.add.length} added, ${plan.update.length} updated.`;
+  }catch(e){ console.warn('reference import', e); state.refBulkMsg='Saving failed — check your connection and import the file again.'; }
   render();
 }
 
@@ -869,16 +884,35 @@ function renderReferenceManagement(wrap, manageKeys){
   manageKeys.push('manage-bulknotes');
   wrap.appendChild(sectionHeader('manage-bulknotes', 'Bulk import reference notes'));
   if(!collapsedSections['manage-bulknotes']){
+  const plan = state.refPlanItems ? planReferenceImport(state.refPlanItems) : null;
+  const changes = plan ? plan.add.length+plan.update.length : 0;
+  const skippedNote = plan ? [plan.same?`${plan.same} unchanged`:'', plan.invalid?`${plan.invalid} invalid`:'', plan.repeated?`${plan.repeated} repeated in the file`:''].filter(Boolean).join(', ') : '';
   const refBulkCard=el(`<div class="card">
-    <div class="mini" style="margin-bottom:8px;">Paste a batch of reference notes (ask Claude for a set in this format) to add them all at once.</div>
-    <textarea id="rf-bulk-text" style="min-height:120px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","topic":"Indices","title":"Multiplying powers","content":"a^m × a^n = a^(m+n)","tags":"powers, exponents"}]'>${esc(state.refBulkText)}</textarea>
-    <div style="margin-top:12px;display:flex;align-items:center;gap:12px;">
-      <button class="btn" id="rf-bulk-btn">Import all</button>
-      ${state.refBulkMsg?`<span class="mini" style="color:${state.refBulkMsg.startsWith('Added')?'var(--good)':'var(--bad)'};">${esc(state.refBulkMsg)}</span>`:''}
-    </div>
+    <div class="mini" style="margin-bottom:8px;">Choose a reference notes file, or paste the text. You see what will change before anything is saved. A note with the same subject and title is updated.</div>
+    <button class="btn" id="rf-file-btn">Choose file</button>
+    <input type="file" id="rf-file" accept=".json,application/json,text/plain" style="display:none;">
+    <label class="field">Or paste</label>
+    <textarea id="rf-bulk-text" style="min-height:90px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","topic":"Indices","title":"Multiplying powers","content":"a^m × a^n = a^(m+n)","tags":"powers, exponents"}]'>${esc(state.refBulkText)}</textarea>
+    <div style="margin-top:10px;"><button class="btn secondary" id="rf-bulk-btn">Check pasted text</button></div>
+    ${plan?`<div id="rf-plan" style="margin-top:12px;">
+      <div style="font-weight:600;">${plan.add.length} new, ${plan.update.length} to update</div>
+      ${skippedNote?`<div class="mini">Skipped: ${skippedNote}</div>`:''}
+      ${plan.update.length?`<div class="mini" style="max-height:160px;overflow-y:auto;margin-top:6px;">Will be overwritten:<br>${plan.update.map(n=>esc(n.subject+' · '+n.title)).join('<br>')}</div>`:''}
+      <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">${changes?`<button class="btn" id="rf-confirm">Confirm import</button>`:''}<button class="btn secondary" id="rf-cancel">Cancel</button></div></div>`:''}
+    ${state.refBulkMsg?`<div class="mini" style="margin-top:10px;color:${/^(Done|Saving…)/.test(state.refBulkMsg)?'var(--good)':'var(--bad)'};">${esc(state.refBulkMsg)}</div>`:''}
   </div>`);
+  const fileInput=refBulkCard.querySelector('#rf-file');
+  refBulkCard.querySelector('#rf-file-btn').addEventListener('click', ()=>fileInput.click());
+  fileInput.addEventListener('change', async e=>{
+    const file=e.target.files && e.target.files[0];
+    if(!file) return;
+    try{ previewReferenceImport(await file.text()); }
+    catch(err){ state.refBulkMsg='Could not open that file.'; render(); }
+  });
   refBulkCard.querySelector('#rf-bulk-text').addEventListener('input', e=>{ state.refBulkText=e.target.value; });
-  refBulkCard.querySelector('#rf-bulk-btn').addEventListener('click', bulkImportReference);
+  refBulkCard.querySelector('#rf-bulk-btn').addEventListener('click', ()=>previewReferenceImport(state.refBulkText));
+  if(changes) refBulkCard.querySelector('#rf-confirm').addEventListener('click', confirmReferenceImport);
+  if(plan) refBulkCard.querySelector('#rf-cancel').addEventListener('click', ()=>{ state.refPlanItems=null; render(); });
   wrap.appendChild(refBulkCard);
   }
   } // end manage-refnotes
@@ -985,7 +1019,7 @@ let state={
   bulkText:'', bulkMsg:'', bulkOk:false, qFormError:'', tFormError:'',
   backupDownloaded:false, clearConfirmText:'', clearBusy:false,
   // reference (unchanged behaviour)
-  subjectFilter:'All', refSearch:'', refBulkText:'', refBulkMsg:'', refFormError:'',
+  subjectFilter:'All', refSearch:'', refBulkText:'', refBulkMsg:'', refPlanItems:null, refFormError:'',
   backupSettings:{mode:'monthly', dayOfMonth:1, intervalDays:14, lastBackupDate:null, backupDismissedDate:null}
 };
 function defaultTabFor(role){ return role==='parent' ? 'questions' : 'practice'; }
@@ -1645,17 +1679,19 @@ function renderRangeRemove(wrap){
   if(collapsedSections['q-range']) return;
   const series={};
   state.pq.forEach(q=>{ if(q.seriesId) (series[q.seriesId]=series[q.seriesId]||[]).push(q); });
-  const ids=Object.keys(series);
+  // same rule as removal below: list a series only while something in it can still be removed
+  const canRemove=q=>!q.testId && !state.done.some(r=>r.qid===q.id) && !state.inprog.some(r=>r.qid===q.id);
+  const ids=Object.keys(series).filter(id=>series[id].some(canRemove));
   const card=el(`<div class="card"></div>`);
   if(!ids.length){
-    card.appendChild(el(`<div class="mini">No repeating series yet. Create one with Add \u2192 Repeat.</div>`));
+    card.appendChild(el(`<div class="mini">No repeating series with questions left to remove.</div>`));
     wrap.appendChild(card); return;
   }
   const sid = ids.includes(state.rangeSeries) ? state.rangeSeries : ids[0];
   const all=series[sid].slice().sort(cmpDue);
   const from=state.rangeFrom || today(), to=state.rangeTo || all[all.length-1].due || today();
   const inR=all.filter(q=>q.due && q.due>=from && q.due<=to);
-  const removable=inR.filter(q=>!q.testId && !state.done.some(r=>r.qid===q.id) && !state.inprog.some(r=>r.qid===q.id));
+  const removable=inR.filter(canRemove);
   const kept=inR.length-removable.length;
   const label=id=>{ const f=series[id].slice().sort(cmpDue)[0]; const sb=subjById(f.subjectId); return `${sb?sb.name:'?'} \u00b7 ${(f.text||'').replace(/\s+/g,' ').slice(0,30)} \u00b7 ${f.seriesNote||''}`; };
   card.innerHTML=`<div class="mini" style="margin-bottom:8px;">Remove the repeats of one series between two dates (for example a holiday). Same From and To = one day. Anything a child has done or started is kept.</div>
