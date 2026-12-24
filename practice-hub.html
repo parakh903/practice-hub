@@ -956,7 +956,7 @@ function ensureJsPdf(){
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 
-const CHILD_TABS=[['practice','Practice'],['tests','Tests'],['reference','Reference']];
+const CHILD_TABS=[['practice','Practice'],['tests','Tests'],['summary','Summary'],['reports','Reports'],['reference','Reference']];
 const PARENT_TABS=[['questions','Questions'],['tests','Tests'],['results','Results'],['summary','Summary'],['reports','Reports'],['reference','Reference'],['settings','Settings']];
 const SUBJ_COLORS=['#2DF2E0','#FFA23D','#C792FF','#3CF178','#FF7A9C','#6EA8FF','#FFD84D'];
 const DEFAULT_SUBJECTS=[
@@ -999,6 +999,7 @@ function setRole(role, childId){
   state.role=role; state.picking=false; state.activeRun=null; state.doneOpen=null; state.qAnsOpen=new Set();
   lsSet('ph_role',role);
   if(childId){ state.currentChild=childId; lsSet('ph_current_child',childId); }
+  state.summaryChild='all'; state.reportChild='all';
   state.tab=defaultTabFor(role); lsSet('ph_last_tab',state.tab);
   render(); window.scrollTo(0,0);
 }
@@ -2125,6 +2126,7 @@ function renderReports(){
   }));
   app.appendChild(el(`<div class="mini" style="margin:-6px 0 6px;">The period applies to On-time record, Effort &amp; time and Subject balance. Outstanding and Consistency are always live.</div>`));
   app.appendChild(expandCollapseBar(()=>['rep-out','rep-con','rep-ontime','rep-effort','rep-bal']));
+  const mine=state.role==='child' ? state.children.filter(c=>c.id===state.currentChild) : kids;   // a child sees these for themselves only
   const inRange=d=>!range || (d>=range[0] && d<=range[1]);
   const dayOf=r=>r.doneDay||ymd(new Date(r.doneAt));
   const kidHead=c=>`<span style="color:${childColor(c.id)};font-weight:700;">${esc(c.name)}</span>`;
@@ -2136,7 +2138,7 @@ function renderReports(){
   // ---------- 1. Outstanding now ----------
   section('rep-out','1 \u00b7 Outstanding now',()=>{
     const t0=today();
-    kids.forEach(c=>{
+    mine.forEach(c=>{
       const openQs=state.pq.filter(q=>!q.testId && !doneRec(c.id,q.id) && !isGone(c.id,q));
       const overdue=openQs.filter(q=>q.due && q.due<t0).sort(cmpDue);
       const soon=openQs.filter(q=>q.due && q.due>=t0 && dayDiff(t0,q.due)<=3).sort(cmpDue);
@@ -2184,7 +2186,7 @@ function renderReports(){
 
   // ---------- 3. On-time record ----------
   section('rep-ontime','3 \u00b7 On-time record',()=>{
-    kids.forEach(c=>{
+    mine.forEach(c=>{
       const recs=state.done.filter(r=>r.childId===c.id && r.due && inRange(dayOf(r)));
       const on=recs.filter(r=>r.onTime).length;
       const nMiss=missedList().filter(m=>m.childId===c.id && inRange(m.day)).length;
@@ -2200,7 +2202,7 @@ function renderReports(){
 
   // ---------- 4. Effort & time ----------
   section('rep-effort','4 \u00b7 Effort & time',()=>{
-    kids.forEach(c=>{
+    mine.forEach(c=>{
       const done=state.done.filter(r=>r.childId===c.id && inRange(dayOf(r)));
       const multi=done.filter(r=>r.workedDays && r.workedDays.length>1);
       let html=`<div>${kidHead(c)} <span class="mini">\u00b7 ${done.length?`${multi.length} of ${done.length} finished tasks took more than one day`:'nothing finished in this period'}</span></div>`;
@@ -2732,6 +2734,8 @@ function render(){
   if(state.role==='child'){
     if(state.tab==='practice') renderPractice();
     else if(state.tab==='tests') renderTestsChild();
+    else if(state.tab==='summary') renderSummary();
+    else if(state.tab==='reports') renderReports();
     else renderReferenceWhenReady();
   } else {
     if(state.tab==='questions') renderQuestions();
