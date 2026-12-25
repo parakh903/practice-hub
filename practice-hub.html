@@ -1634,7 +1634,8 @@ async function bulkImportQuestions(){
     if(seen.has(sig)){ dup++; return; }
     seen.add(sig);
     const ans=raw.answer||raw.answerKey||raw.answerText;
-    clean.push({sub, text:text.trim(), answerText:typeof ans==='string'?ans.trim():'', due:/^\d{4}-\d{2}-\d{2}$/.test(raw.due||'')?raw.due:null, dayOnly:!!(state.bulkDayOnly||raw.onlyOnDay===true)});
+    const pic=v=>typeof v==='string' && v.length<400000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(v) ? v : null;   // optional diagrams
+    clean.push({sub, text:text.trim(), answerText:typeof ans==='string'?ans.trim():'', due:/^\d{4}-\d{2}-\d{2}$/.test(raw.due||'')?raw.due:null, dayOnly:!!(state.bulkDayOnly||raw.onlyOnDay===true), img:pic(raw.img), answerImg:pic(raw.answerImg)});
   });
   const notes=[]; if(dup) notes.push(`${dup} duplicate${dup===1?'':'s'} skipped`); if(skipped) notes.push(`${skipped} invalid (unknown subject or no text) skipped`);
   if(!clean.length){ state.bulkMsg='Nothing was added'+(notes.length?` — ${notes.join(', ')}`:'')+'.'; render(); return; }
@@ -1649,6 +1650,8 @@ async function bulkImportQuestions(){
   clean.forEach((c,i)=>{
     const rec={subjectId:c.sub.id, text:c.text, due:c.due, createdAt:now+i+1, testId};
     if(c.answerText) rec.answerText=c.answerText;
+    if(c.img) rec.img=c.img;
+    if(c.answerImg) rec.answerImg=c.answerImg;
     if(c.dayOnly && c.due && !testId) rec.dayOnly=true;
     ops.push(b=>b.set(db.collection('pquestions').doc(ids[i]), rec));
   });
@@ -1661,6 +1664,8 @@ function renderBulkImport(wrap){
   if(collapsedSections['q-bulk']) return;
   const card=el(`<div class="card">
     <div class="mini" style="margin-bottom:8px;">Paste JSON from Claude. Subject must match an existing subject name. Put multiple-choice options inside <code>text</code>. <code>answer</code> and <code>due</code> (YYYY-MM-DD) are optional. For a whole test, wrap it as shown in the second example.</div>
+    <button class="btn secondary" id="qb-file-btn" style="margin-bottom:8px;">Choose file</button>
+    <input type="file" id="qb-file" accept=".json,application/json,text/plain" style="display:none;">
     <textarea id="qb-text" style="min-height:120px;font-family:var(--font-mono);font-size:0.78rem;" placeholder='[{"subject":"Maths","text":"Solve 3x + 2 = 11","answer":"x = 3","due":"2026-12-20"}]'>${esc(state.bulkText)}</textarea>
     <div class="mini" style="margin-top:6px;font-family:var(--font-mono);">{"test":{"title":"Week 1","timeLimitMins":30,"due":"2026-12-20"},"questions":[ … ]}</div>
     <label class="checkbox-item" style="border:none;padding:10px 0 0;align-items:center;cursor:pointer;"><input type="checkbox" id="qb-day" ${state.bulkDayOnly?'checked':''} style="width:20px;height:20px;flex:0 0 auto;"><span><strong>Only on the day</strong> <span class="mini">(questions with a due date, not tests)</span></span></label>
@@ -1671,6 +1676,14 @@ function renderBulkImport(wrap){
   card.querySelector('#qb-text').addEventListener('input', e=>{ state.bulkText=e.target.value; });
   card.querySelector('#qb-day').addEventListener('change', e=>{ state.bulkDayOnly=e.target.checked; });
   card.querySelector('#qb-go').addEventListener('click', bulkImportQuestions);
+  const qbFile=card.querySelector('#qb-file');
+  card.querySelector('#qb-file-btn').addEventListener('click', ()=>qbFile.click());
+  qbFile.addEventListener('change', async ()=>{   // loads the file into the box; Import still confirms
+    const f=qbFile.files && qbFile.files[0]; if(!f) return;
+    try{ state.bulkText=(await f.text()).replace(/^\uFEFF/,''); state.bulkOk=true; state.bulkMsg='File loaded — tap Import.'; }
+    catch(e){ state.bulkOk=false; state.bulkMsg='Could not open that file.'; }
+    render();
+  });
   wrap.appendChild(card);
 }
 
