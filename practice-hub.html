@@ -1011,7 +1011,7 @@ let state={
   appMeta:{subjectsSeeded:false, legacyCleared:false},
   loaded:false, addingChild:false, pendingDelete:null,
   // practice (child)
-  practiceFilter:'All', doneOpen:null, keysOpen:new Set(), doneGroupOpen:new Set(), openListAll:false,
+  practiceFilter:'All', doneOpen:null, keysOpen:new Set(), doneGroupOpen:new Set(), justDone:new Set(), openListAll:false,
   activeRun:null,
   // parent
   qFilter:'All', qScope:'all', editingSubject:null, subjectDraft:null, newSubjectName:'',
@@ -1028,9 +1028,9 @@ function defaultTabFor(role){ return role==='parent' ? 'questions' : 'practice';
   const tabs=(state.role==='parent'?PARENT_TABS:CHILD_TABS).map(x=>x[0]);
   state.tab = tabs.includes(t) ? t : defaultTabFor(state.role);
 })();
-function setTab(t){ state.tab=t; state.activeRun=null; state.doneOpen=null; state.qAnsOpen=new Set(); lsSet('ph_last_tab',t); render(); window.scrollTo(0,0); }
+function setTab(t){ state.tab=t; state.activeRun=null; state.doneOpen=null; state.justDone.clear(); state.qAnsOpen=new Set(); lsSet('ph_last_tab',t); render(); window.scrollTo(0,0); }
 function setRole(role, childId){
-  state.role=role; state.picking=false; state.activeRun=null; state.doneOpen=null; state.qAnsOpen=new Set();
+  state.role=role; state.picking=false; state.activeRun=null; state.doneOpen=null; state.justDone.clear(); state.justDone.clear(); state.qAnsOpen=new Set();
   lsSet('ph_role',role);
   if(childId){ state.currentChild=childId; lsSet('ph_current_child',childId); }
   state.summaryChild='all'; state.reportChild='all';
@@ -1265,13 +1265,10 @@ function chipRow(items, current, onPick){
   return bar;
 }
 function kidAnswers(q){
-  // A child's answer stays hidden until tapped, so the other child can't see it by accident on a shared screen.
-  const open=(state.qAnsOpen=state.qAnsOpen||new Set());
   return state.children.map(c=>{
     const r=doneRec(c.id,q.id);
     if(!r || !(r.ownText||r.ownImg)) return '';
     const col=childColor(c.id), key=q.id+'_'+c.id;
-    if(!open.has(key)) return `<div style="margin:8px 0;"><span class="link" data-qans="${key}" style="color:${col};">Show ${esc(c.name)}'s answer</span></div>`;
     return `<div class="own" style="border-left:3px solid ${col};"><div class="lbl" style="color:${col};">${esc(c.name)}'s answer \u00b7 ${esc(fmtDT(r.doneAt))}</div>${r.ownText?`<div style="white-space:pre-wrap;">${esc(r.ownText)}</div>`:''}${r.ownImg?`<img class="qimg" src="${r.ownImg}" data-zoom alt="answer" style="max-height:180px;">`:''}<div class="link" data-qans="${key}" style="margin-top:8px;display:inline-block;">Hide answer</div></div>`;
   }).join('');
 }
@@ -1758,7 +1755,7 @@ function renderQuestionList(wrap){
           ${q.seriesId?`<span class="tag diff">🔁 ${esc(q.seriesNote||'Repeats')}</span>`:''}${isDayOnly(q)?'<span class="tag diff">Only on the day</span>':''}${q.img?'<span class="tag diff">📷</span>':''}${(q.answerText||q.answerImg)?'<span class="tag diff">🔑 key</span>':''}</div>
         <div class="q-prompt q-clip">${esc(q.text)}</div>
         ${q.img?`<img class="qimg" src="${q.img}" data-zoom alt="question image" style="max-height:180px;">`:''}
-        ${q.answerImg?`<div class="mini">Answer key image (tap to enlarge)</div><img class="qimg" src="${q.answerImg}" data-zoom alt="answer key image" style="max-height:120px;">`:''}
+        ${keyHtml(q)}
         <div class="mini" style="margin-bottom:8px;">Added ${esc(fmtDueDay(ymd(new Date(q.createdAt||Date.now()))))} · ${(()=>{ const dc=allDone?'':dueClass(q.due,false); const col=dc==='overdue'?'var(--bad)':(dc==='soon'?'var(--mid-text)':''); return `<span style="${col?`color:${col};font-weight:700;`:''}">Due ${q.due?esc(fmtDueDay(q.due)):'not set'}</span>`; })()}</div>
         <div class="kids">${kidChips(q)}</div>${kidAnswers(q)}
         <div class="card-actions"><span class="link" data-edit>edit</span><span class="link ${pend?'bad':''}" data-del>${pend?'confirm remove?':'remove'}</span></div>
@@ -2037,7 +2034,7 @@ function renderResults(){
           const w=it.work, wc=state.children.find(x=>x.id===w.childId), wcol=childColor(w.childId), wl=state.pq.find(q=>q.id===w.qid);
           app.appendChild(el(`<div class="card ritem" style="border-left:5px dashed ${col};padding:12px 16px;">
             <div class="qhead">${subjTag(sub)}<span class="pill soon">Worked on it</span></div>
-            <div class="q-prompt" style="margin:0 0 6px;">${esc(wl?wl.text:w.text)}</div>${wl&&wl.img?`<img class="qimg" src="${wl.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
+            <div class="q-prompt" style="margin:0 0 6px;">${esc(wl?wl.text:w.text)}</div>${wl&&wl.img?`<img class="qimg" src="${wl.img}" data-zoom alt="question image" style="max-height:200px;">`:''}${keyHtml(wl)}
             <div class="mini" style="margin-bottom:6px;">Added ${wl&&wl.createdAt?esc(fmtDueDay(ymd(new Date(wl.createdAt)))):'—'} · Due ${wl&&wl.due?esc(fmtDueDay(wl.due)):'not set'}</div>
             <div class="mini"><span style="color:${wcol};font-weight:600;">${esc(wc?wc.name:'Child')}</span> · ${w.kind==='finished'?'finished '+esc(fmtDueDay(ymd(new Date(w.doneAt)))):'still in progress'}</div></div>`));
           return;
@@ -2052,7 +2049,7 @@ function renderResults(){
         app.appendChild(el(`<div class="card ritem" style="border-left:5px solid ${col};padding:14px 16px;">
           <div class="qhead">${subjTag(sub)}${r0.testId?'<span class="tag diff">in a test</span>':''}</div>
           <div class="q-prompt" style="margin:0 0 6px;">${esc(live?live.text:r0.qText)}</div>${live&&live.img?`<img class="qimg" src="${live.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
-          <div class="mini" style="margin-bottom:6px;">Added ${esc(r0.addedAt?fmtDueDay(ymd(new Date(r0.addedAt))):'—')} · Due ${(live?live.due:r0.due)?esc(fmtDueDay(live?live.due:r0.due)):'not set'}</div>${answers}</div>`));
+          <div class="mini" style="margin-bottom:6px;">Added ${esc(r0.addedAt?fmtDueDay(ymd(new Date(r0.addedAt))):'—')} · Due ${(live?live.due:r0.due)?esc(fmtDueDay(live?live.due:r0.due)):'not set'}</div>${answers}${keyHtml(live)}</div>`));
       });
     });
   });
@@ -2495,22 +2492,23 @@ async function finishQuestion(q){
   if(d && d.text && d.text.trim()) rec.ownText=d.text.trim();
   if(d && d.img) rec.ownImg=d.img;
   state.doneOpen=null;
-  state.keysOpen.add(q.id);                      // answer key is revealed only now, after Done
-  state.doneGroupOpen.add(q.subjectId);
+  if(!q.testId) state.justDone.add(q.id);        // card stays where it is, with the answer showing
   state.doneMap[cid+'_'+q.id]=rec;               // optimistic, so the card flips immediately
   delete state.progMap[cid+'_'+q.id]; db.collection('inprogress').doc(cid+'_'+q.id).delete().catch(()=>{});   // finished, so no longer in progress
   render();
-  const el2=document.getElementById('q-'+q.id); if(el2) el2.scrollIntoView({block:'nearest'});
+  const el2=document.getElementById('q-'+q.id); if(el2){ el2.style.scrollMarginTop='70px'; el2.scrollIntoView({block:'start'}); }
   try{ await db.collection('completions').doc(cid+'_'+q.id).set(rec); }
   catch(err){ console.error('save done failed', err); delete state.doneMap[cid+'_'+q.id]; alert('Could not save — check your connection and tap Done again.'); render(); }
 }
+function keyHtml(q){
+  if(!q||!(q.answerText||q.answerImg)) return '';
+  let text=q.answerText||'', head='';
+  const m=text.match(/^ANSWER:\s*(.*)/);
+  if(m){ head=`<div style="font-weight:700;font-size:1.05rem;margin-bottom:8px;">${esc(m[1])}</div>`; text=text.slice(m[0].length).trim(); }
+  return `<div class="solution-box" style="margin:10px 0;"><div class="lbl">Answer</div>${head}${text?`<div style="white-space:pre-wrap;">${esc(text)}</div>`:''}${q.answerImg?`<img class="qimg" src="${q.answerImg}" data-zoom alt="answer key image">`:''}</div>`;
+}
 function answerKeyBlock(q){
-  if(!(q.answerText||q.answerImg)) return el(`<div class="mini" style="margin-top:10px;">No answer key for this question.</div>`);
-  const open=state.keysOpen.has(q.id);
-  const box=el(`<div style="margin-top:10px;"><span class="link" data-k>${open?'Hide':'Show'} answer key</span>
-    ${open?`<div class="solution-box"><div class="lbl">Answer key</div>${q.answerText?`<div style="white-space:pre-wrap;">${esc(q.answerText)}</div>`:''}${q.answerImg?`<img class="qimg" src="${q.answerImg}" data-zoom alt="answer key">`:''}</div>`:''}</div>`);
-  box.querySelector('[data-k]').addEventListener('click', ()=>{ open?state.keysOpen.delete(q.id):state.keysOpen.add(q.id); render(); });
-  return box;
+  return el(`<div>${keyHtml(q)||'<div class="mini" style="margin-top:10px;">No answer key for this question.</div>'}</div>`);
 }
 function donePanel(q){
   const d=state.doneOpen;
@@ -2537,6 +2535,11 @@ function questionItem(q, opts){
     act.appendChild(el(`<div class="mini" style="color:var(--good);font-weight:600;">✓ Done ${esc(fmtDT(rec.doneAt))}${(rec.workedDays&&rec.workedDays.length>1)?` · took ${nDays(rec.workedDays.length)}`:''}</div>`));
     if(rec.ownText||rec.ownImg) act.appendChild(el(`<div class="own"><div class="lbl">Your answer</div>${rec.ownText?`<div style="white-space:pre-wrap;">${esc(rec.ownText)}</div>`:''}${rec.ownImg?`<img class="qimg" src="${rec.ownImg}" data-zoom alt="your answer">`:''}</div>`));
     act.appendChild(answerKeyBlock(q));
+    if(state.justDone.has(q.id)){
+      const nx=el(`<button class="btn" style="margin-top:6px;">Got it — next question</button>`);
+      nx.addEventListener('click', ()=>{ state.justDone.delete(q.id); render(); });
+      act.appendChild(nx);
+    }
   } else if(opts.readOnly){
     act.appendChild(el(`<div class="mini">Not done.</div>`));
   } else if(state.doneOpen && state.doneOpen.qid===q.id){
@@ -2601,10 +2604,11 @@ function renderPractice(){
   state.subjects.forEach(s=>{
     if(state.practiceFilter!=='All' && state.practiceFilter!==s.id) return;
     const open=openQ.filter(q=>q.subjectId===s.id);
-    const done=standalone.filter(q=>q.subjectId===s.id && doneRec(cid,q.id)).sort((a,b)=>doneRec(cid,b.id).doneAt-doneRec(cid,a.id).doneAt);
+    const shown=standalone.filter(q=>q.subjectId===s.id && (state.justDone.has(q.id) || openQ.includes(q))).sort(cmpDue);
+    const done=standalone.filter(q=>q.subjectId===s.id && !state.justDone.has(q.id) && doneRec(cid,q.id)).sort((a,b)=>doneRec(cid,b.id).doneAt-doneRec(cid,a.id).doneAt);
     app.appendChild(el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${open.length} open</span></div>`));
-    if(!open.length) app.appendChild(el(`<div class="empty" style="padding:14px;">${done.length?'Nothing open here ✓':'No questions in this subject yet.'}</div>`));
-    open.forEach(q=>app.appendChild(questionItem(q)));
+    if(!shown.length) app.appendChild(el(`<div class="empty" style="padding:14px;">${done.length?'Nothing open here ✓':'No questions in this subject yet.'}</div>`));
+    shown.forEach(q=>app.appendChild(questionItem(q)));
     if(done.length){
       const isOpen=state.doneGroupOpen.has(s.id);
       const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">▾</span> Done (${done.length})</div>`);
