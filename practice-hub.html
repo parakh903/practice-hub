@@ -2006,15 +2006,35 @@ function renderResults(){
   work.forEach(w=>{ dayObj(w.day).work.push(w); });
   missed.forEach(m=>{ const list=dayObj(m.day).missed, hit=list.find(x=>x.q.id===m.q.id); if(hit) hit.kids.push(m.childId); else list.push({q:m.q, subj:m.subj, kids:[m.childId]}); });
   const keys=Object.keys(days).sort().reverse();
+  // Collapse all leaves the day and group headings showing (days stay open, groups close)
+  const dayKey=d=>'res-d|'+d, grpKey=(d,n)=>'res-g|'+d+'|'+n;
+  const grpNames=g=>[...(g.runs.length?['Tests']:[]), ...(g.missed.length?['Missed']:[]), ...g.items.map(it=>it.last.subjectName||'Other'), ...g.work.map(w=>w.subjectName||'Other')];
+  app.appendChild(expandCollapseBar(
+    ()=>keys.flatMap(d=>[dayKey(d), ...grpNames(days[d]).map(n=>grpKey(d,n))]),
+    collapsed=>{ if(collapsed) keys.forEach(d=>{ collapsedSections[dayKey(d)]=false; }); }));
+  const foldable=(node,key)=>{
+    node.style.cursor='pointer'; node.style.userSelect='none';
+    node.setAttribute('role','button'); node.tabIndex=0; node.setAttribute('aria-expanded', String(!collapsedSections[key]));
+    node.insertAdjacentHTML('afterbegin', `<span aria-hidden="true" style="display:inline-block;width:1.1em;">${collapsedSections[key]?'▸':'▾'}</span>`);
+    const flip=()=>{ collapsedSections[key]=!collapsedSections[key]; render(); };
+    node.addEventListener('click', flip);
+    node.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); flip(); } });
+    app.appendChild(node);
+  };
   keys.slice(0, per==='all' ? state.resultsDays : keys.length).forEach(day=>{
     const g=days[day];
     const nDone=g.items.reduce((n,it)=>n+it.list.length,0);
-    app.appendChild(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">${g.items.length?` · ${g.items.length} done`:''}${g.work.length?` · ${g.work.length} worked on`:''}${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}${g.missed.length?` · ${g.missed.length} missed`:''}</span></div>`));
-    g.runs.forEach(r=>{
+    foldable(el(`<div class="day-head">${esc(fmtDay(day))} <span class="mini">${g.items.length?` · ${g.items.length} done`:''}${g.work.length?` · ${g.work.length} worked on`:''}${g.runs.length?` · ${g.runs.length} test${g.runs.length===1?'':'s'}`:''}${g.missed.length?` · ${g.missed.length} missed`:''}</span></div>`), dayKey(day));
+    if(collapsedSections[dayKey(day)]) return;
+    const group=(name,n)=>{
+      foldable(el(`<div class="subj-head" style="color:var(--ink-soft);font-size:0.95rem;">${name} <span class="mini">· ${n}</span></div>`), grpKey(day,name));
+      return !collapsedSections[grpKey(day,name)];
+    };
+    if(g.runs.length && group('Tests',g.runs.length)) g.runs.forEach(r=>{
       app.appendChild(el(`<div class="card" style="padding:10px 14px;">${isAll?kidTag(r.childId):''}<span class="tag diff">Test</span> <strong>${esc(r.title||'Test')}</strong>
         <div class="mini" style="margin-top:4px;">Time taken ${esc(fmtDuration(r.timeTakenSec))} · ${r.doneCount}/${r.total} questions done${r.due?` · ${r.onTime?'on time':'late'}`:''}</div></div>`));
     });
-    g.missed.forEach(m=>{
+    if(g.missed.length && group('Missed',g.missed.length)) g.missed.forEach(m=>{
       app.appendChild(el(`<div class="card ritem" style="border-left:5px dashed var(--bad);padding:12px 16px;">
         <div class="qhead">${subjTag(subjById(m.q.subjectId))}<span class="pill overdue">Missed</span></div>
         <div class="q-prompt" style="margin:0 0 6px;">${esc(m.q.text)}</div>${m.q.img?`<img class="qimg" src="${m.q.img}" data-zoom alt="question image" style="max-height:200px;">`:''}
@@ -2028,7 +2048,8 @@ function renderResults(){
       return (ia<0?99:ia)-(ib<0?99:ib);
     }).forEach(name=>{
       const sub=state.subjects.find(x=>x.name===name), col=sub?sub.color:'#8A96A3';
-      app.appendChild(el(`<div class="subj-head" style="color:${col};border-color:${col}55;font-size:0.95rem;">${esc(name)} <span class="mini">· ${bySubj[name].length}</span></div>`));
+      foldable(el(`<div class="subj-head" style="color:${col};border-color:${col}55;font-size:0.95rem;">${esc(name)} <span class="mini">· ${bySubj[name].length}</span></div>`), grpKey(day,name));
+      if(collapsedSections[grpKey(day,name)]) return;
       bySubj[name].forEach(it=>{
         if(it.work){
           const w=it.work, wc=state.children.find(x=>x.id===w.childId), wcol=childColor(w.childId), wl=state.pq.find(q=>q.id===w.qid);
