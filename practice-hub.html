@@ -588,6 +588,15 @@ function addFold(parent,node,key){
   node.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); flip(); } });
   parent.appendChild(node);
 }
+function viewSwitch(view, nOpen, nDone, doneLabel, onPick){
+  const bar=el(`<div style="display:flex;gap:8px;margin:10px 0;"></div>`);
+  [['open','Open',nOpen],['done',doneLabel,nDone]].forEach(([v,l,n])=>{
+    const b=el(`<button class="btn${view===v?'':' secondary'}" aria-pressed="${view===v}" style="flex:1;">${l} (${n})</button>`);
+    b.addEventListener('click', ()=>{ onPick(v); render(); });
+    bar.appendChild(b);
+  });
+  return bar;
+}
 function expandCollapseBar(getKeys, onExtra){
   const bar=el(`<div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px;"></div>`);
   const expBtn=el(`<button class="btn secondary" style="padding:4px 10px;font-size:0.7rem;">Expand all</button>`);
@@ -1037,8 +1046,9 @@ function defaultTabFor(role){ return role==='parent' ? 'questions' : 'practice';
   const tabs=(state.role==='parent'?PARENT_TABS:CHILD_TABS).map(x=>x[0]);
   state.tab = tabs.includes(t) ? t : defaultTabFor(state.role);
 })();
-function setTab(t){ state.tab=t; state.activeRun=null; state.doneOpen=null; state.justDone.clear(); state.qAnsOpen=new Set(); lsSet('ph_last_tab',t); render(); window.scrollTo(0,0); }
+function setTab(t){ state.qView=state.prView='open'; state.tab=t; state.activeRun=null; state.doneOpen=null; state.justDone.clear(); state.qAnsOpen=new Set(); lsSet('ph_last_tab',t); render(); window.scrollTo(0,0); }
 function setRole(role, childId){
+  state.qView=state.prView='open';
   state.role=role; state.picking=false; state.activeRun=null; state.doneOpen=null; state.justDone.clear(); state.justDone.clear(); state.qAnsOpen=new Set();
   lsSet('ph_role',role);
   if(childId){ state.currentChild=childId; lsSet('ph_current_child',childId); }
@@ -1783,9 +1793,16 @@ function renderQuestionList(wrap){
   const dueKey=k=>'q-due|'+k, qSubKey=(k,id)=>'q-sub|'+k+'|'+id;
   const subIds=[...state.subjects.map(x=>x.id), '__none'];
   const inSub=(q,id)=>id==='__none' ? !subjById(q.subjectId) : q.subjectId===id;
+  const qDone=state.qView==='done';
+  wrap.appendChild(viewSwitch(qDone?'done':'open', open.length, done.length, done.some(q=>kidsF.some(c=>isGone(c.id,q)))?'Done or missed':'Done', v=>{ state.qView=v; }));
+  if(qDone){
+    if(!done.length) wrap.appendChild(el(`<div class="empty" style="padding:14px;">Nothing done yet.</div>`));
+    done.forEach(mkCard);
+    return;
+  }
   wrap.appendChild(expandCollapseBar(
     ()=>keys.flatMap(k=>[dueKey(k), ...subIds.filter(id=>buckets[k].some(q=>inSub(q,id))).map(id=>qSubKey(k,id))]),
-    collapsed=>{ if(collapsed){ keys.forEach(k=>{ collapsedSections[dueKey(k)]=false; }); state.doneGroupOpen.delete('q:done'); } else state.doneGroupOpen.add('q:done'); }));
+    collapsed=>{ if(collapsed){ keys.forEach(k=>{ collapsedSections[dueKey(k)]=false; }); } }));
   if(!open.length) wrap.appendChild(el(`<div class="empty" style="padding:14px;">Nothing open \u2713</div>`));
   keys.forEach(k=>{
     const list=buckets[k];
@@ -1804,13 +1821,6 @@ function renderQuestionList(wrap){
       if(!collapsedSections[qSubKey(k,id)]) items.forEach(mkCard);
     });
   });
-  if(done.length){
-    const gk='q:done', isOpen=state.doneGroupOpen.has(gk);
-    const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">\u25be</span> ${done.some(q=>kidsF.some(c=>isGone(c.id,q)))?'Done or missed':(kidsF.length===1?'Done by '+esc(kidsF[0].name):'Done by everyone')} (${done.length})</div>`);
-    head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(gk):state.doneGroupOpen.add(gk); render(); });
-    wrap.appendChild(head);
-    if(isOpen) done.forEach(mkCard);
-  }
 }
 
 // =====================================================================
@@ -2630,27 +2640,26 @@ function renderPractice(){
   // ---- filter + one section per subject ----
   app.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(s=>[s.id,s.name,s.color])], state.practiceFilter, id=>{ state.practiceFilter=id; render(); }));
   if(!state.subjects.length) app.appendChild(el(`<div class="empty">No subjects set up yet — ask a parent to add some.</div>`));
-  const prKey=id=>'pr|'+cid+'|'+id;
+  const pDone=state.prView==='done';
+  const prKey=id=>(pDone?'prd|':'pr|')+cid+'|'+id;
+  const doneFor=id=>standalone.filter(q=>q.subjectId===id && !state.justDone.has(q.id) && doneRec(cid,q.id)).sort((a,b)=>doneRec(cid,b.id).doneAt-doneRec(cid,a.id).doneAt);
   const shownSubs=state.subjects.filter(s=>state.practiceFilter==='All' || state.practiceFilter===s.id);
-  if(shownSubs.length) app.appendChild(expandCollapseBar(
-    ()=>shownSubs.map(s=>prKey(s.id)),
-    collapsed=>shownSubs.forEach(s=>collapsed ? state.doneGroupOpen.delete(s.id) : state.doneGroupOpen.add(s.id))));
+  app.appendChild(viewSwitch(pDone?'done':'open', openQf.length, shownSubs.reduce((n,x)=>n+doneFor(x.id).length,0), 'Done', v=>{ state.prView=v; }));
+  if(shownSubs.length) app.appendChild(expandCollapseBar(()=>shownSubs.map(x=>prKey(x.id))));
   state.subjects.forEach(s=>{
     if(state.practiceFilter!=='All' && state.practiceFilter!==s.id) return;
     const open=openQ.filter(q=>q.subjectId===s.id);
     const shown=standalone.filter(q=>q.subjectId===s.id && (state.justDone.has(q.id) || openQ.includes(q))).sort(cmpDue);
-    const done=standalone.filter(q=>q.subjectId===s.id && !state.justDone.has(q.id) && doneRec(cid,q.id)).sort((a,b)=>doneRec(cid,b.id).doneAt-doneRec(cid,a.id).doneAt);
-    addFold(app, el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${open.length} open</span></div>`), prKey(s.id));
+    const done=doneFor(s.id);
+    addFold(app, el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${pDone?done.length+' done':open.length+' open'}</span></div>`), prKey(s.id));
     if(collapsedSections[prKey(s.id)]) return;
+    if(pDone){
+      if(!done.length) app.appendChild(el(`<div class="empty" style="padding:14px;">Nothing done yet.</div>`));
+      done.forEach(q=>app.appendChild(questionItem(q)));
+      return;
+    }
     if(!shown.length) app.appendChild(el(`<div class="empty" style="padding:14px;">${done.length?'Nothing open here ✓':'No questions in this subject yet.'}</div>`));
     shown.forEach(q=>app.appendChild(questionItem(q)));
-    if(done.length){
-      const isOpen=state.doneGroupOpen.has(s.id);
-      const head=el(`<div class="done-head"><span style="display:inline-block;transition:transform .15s;transform:rotate(${isOpen?0:-90}deg);">▾</span> Done (${done.length})</div>`);
-      head.addEventListener('click', ()=>{ isOpen?state.doneGroupOpen.delete(s.id):state.doneGroupOpen.add(s.id); render(); });
-      app.appendChild(head);
-      if(isOpen) done.forEach(q=>app.appendChild(questionItem(q)));
-    }
   });
 }
 
