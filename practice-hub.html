@@ -579,6 +579,15 @@ function sectionHeader(key, label){
 // not just whichever ones happen to already be in the collapsedSections map).
 // onExtra(collapsed) lets a tab also drive a Set like expandedRefs/expandedResults
 // so individual item bodies open/close in lockstep with their section headers.
+function addFold(parent,node,key){
+  node.style.cursor='pointer'; node.style.userSelect='none';
+  node.setAttribute('role','button'); node.tabIndex=0; node.setAttribute('aria-expanded', String(!collapsedSections[key]));
+  node.insertAdjacentHTML('afterbegin', `<span aria-hidden="true" style="display:inline-block;width:1.1em;">${collapsedSections[key]?'▸':'▾'}</span>`);
+  const flip=()=>{ collapsedSections[key]=!collapsedSections[key]; render(); };
+  node.addEventListener('click', flip);
+  node.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); flip(); } });
+  parent.appendChild(node);
+}
 function expandCollapseBar(getKeys, onExtra){
   const bar=el(`<div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px;"></div>`);
   const expBtn=el(`<button class="btn secondary" style="padding:4px 10px;font-size:0.7rem;">Expand all</button>`);
@@ -1771,6 +1780,12 @@ function renderQuestionList(wrap){
   open.forEach(q=>{ const k=!q.due ? 'none' : (q.due<t0 ? 'overdue' : q.due); (buckets[k]=buckets[k]||[]).push(q); });
   const rank=k=>k==='overdue'?0:(k==='none'?2:1);
   const keys=Object.keys(buckets).sort((x,y)=>rank(x)-rank(y) || (x<y?-1:x>y?1:0));
+  const dueKey=k=>'q-due|'+k, qSubKey=(k,id)=>'q-sub|'+k+'|'+id;
+  const subIds=[...state.subjects.map(x=>x.id), '__none'];
+  const inSub=(q,id)=>id==='__none' ? !subjById(q.subjectId) : q.subjectId===id;
+  wrap.appendChild(expandCollapseBar(
+    ()=>keys.flatMap(k=>[dueKey(k), ...subIds.filter(id=>buckets[k].some(q=>inSub(q,id))).map(id=>qSubKey(k,id))]),
+    collapsed=>{ if(collapsed){ keys.forEach(k=>{ collapsedSections[dueKey(k)]=false; }); state.doneGroupOpen.delete('q:done'); } else state.doneGroupOpen.add('q:done'); }));
   if(!open.length) wrap.appendChild(el(`<div class="empty" style="padding:14px;">Nothing open \u2713</div>`));
   keys.forEach(k=>{
     const list=buckets[k];
@@ -1778,14 +1793,15 @@ function renderQuestionList(wrap){
     if(k==='overdue'){ label='Overdue'; color='var(--bad)'; line='var(--bad)'; }
     else if(k==='none') label='No due date';
     else { const d=dayDiff(t0,k); label = d===0 ? `Today \u00b7 ${fmtDueDay(k)}` : (d===1 ? `Tomorrow \u00b7 ${fmtDueDay(k)}` : fmtDueDay(k)); if(d<=1){ color='var(--mid-text)'; line='var(--mid-text)'; } }
-    wrap.appendChild(el(`<div class="subj-head" style="color:${color};border-color:${line};">${esc(label)} <span class="mini">\u00b7 ${list.length}</span></div>`));
+    addFold(wrap, el(`<div class="subj-head" style="color:${color};border-color:${line};">${esc(label)} <span class="mini">\u00b7 ${list.length}</span></div>`), dueKey(k));
+    if(collapsedSections[dueKey(k)]) return;
     [...state.subjects.map(x=>x.id), '__none'].forEach(id=>{
       const items=list.filter(q=>id==='__none' ? !subjById(q.subjectId) : q.subjectId===id)
         .sort((k==='overdue'||k==='none') ? cmpDue : (x,y)=>(x.createdAt||0)-(y.createdAt||0));
       if(!items.length) return;
       const sb=subjById(id)||{name:'No subject', color:'#8A96A3'};
-      wrap.appendChild(el(`<div class="mini" style="margin:10px 0 6px;color:${sb.color};font-weight:600;">${esc(sb.name)} \u00b7 ${items.length}</div>`));
-      items.forEach(mkCard);
+      addFold(wrap, el(`<div class="mini" style="margin:10px 0 6px;padding:4px 0;color:${sb.color};font-weight:600;">${esc(sb.name)} \u00b7 ${items.length}</div>`), qSubKey(k,id));
+      if(!collapsedSections[qSubKey(k,id)]) items.forEach(mkCard);
     });
   });
   if(done.length){
@@ -2012,15 +2028,7 @@ function renderResults(){
   app.appendChild(expandCollapseBar(
     ()=>keys.flatMap(d=>[dayKey(d), ...grpNames(days[d]).map(n=>grpKey(d,n))]),
     collapsed=>{ if(collapsed) keys.forEach(d=>{ collapsedSections[dayKey(d)]=false; }); }));
-  const foldable=(node,key)=>{
-    node.style.cursor='pointer'; node.style.userSelect='none';
-    node.setAttribute('role','button'); node.tabIndex=0; node.setAttribute('aria-expanded', String(!collapsedSections[key]));
-    node.insertAdjacentHTML('afterbegin', `<span aria-hidden="true" style="display:inline-block;width:1.1em;">${collapsedSections[key]?'▸':'▾'}</span>`);
-    const flip=()=>{ collapsedSections[key]=!collapsedSections[key]; render(); };
-    node.addEventListener('click', flip);
-    node.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); flip(); } });
-    app.appendChild(node);
-  };
+  const foldable=(node,key)=>addFold(app,node,key);
   keys.slice(0, per==='all' ? state.resultsDays : keys.length).forEach(day=>{
     const g=days[day];
     const nDone=g.items.reduce((n,it)=>n+it.list.length,0);
@@ -2622,12 +2630,18 @@ function renderPractice(){
   // ---- filter + one section per subject ----
   app.appendChild(chipRow([['All','All subjects'], ...state.subjects.map(s=>[s.id,s.name,s.color])], state.practiceFilter, id=>{ state.practiceFilter=id; render(); }));
   if(!state.subjects.length) app.appendChild(el(`<div class="empty">No subjects set up yet — ask a parent to add some.</div>`));
+  const prKey=id=>'pr|'+cid+'|'+id;
+  const shownSubs=state.subjects.filter(s=>state.practiceFilter==='All' || state.practiceFilter===s.id);
+  if(shownSubs.length) app.appendChild(expandCollapseBar(
+    ()=>shownSubs.map(s=>prKey(s.id)),
+    collapsed=>shownSubs.forEach(s=>collapsed ? state.doneGroupOpen.delete(s.id) : state.doneGroupOpen.add(s.id))));
   state.subjects.forEach(s=>{
     if(state.practiceFilter!=='All' && state.practiceFilter!==s.id) return;
     const open=openQ.filter(q=>q.subjectId===s.id);
     const shown=standalone.filter(q=>q.subjectId===s.id && (state.justDone.has(q.id) || openQ.includes(q))).sort(cmpDue);
     const done=standalone.filter(q=>q.subjectId===s.id && !state.justDone.has(q.id) && doneRec(cid,q.id)).sort((a,b)=>doneRec(cid,b.id).doneAt-doneRec(cid,a.id).doneAt);
-    app.appendChild(el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${open.length} open</span></div>`));
+    addFold(app, el(`<div class="subj-head" style="color:${s.color};border-color:${s.color}55;">${esc(s.name)} <span class="mini">· ${open.length} open</span></div>`), prKey(s.id));
+    if(collapsedSections[prKey(s.id)]) return;
     if(!shown.length) app.appendChild(el(`<div class="empty" style="padding:14px;">${done.length?'Nothing open here ✓':'No questions in this subject yet.'}</div>`));
     shown.forEach(q=>app.appendChild(questionItem(q)));
     if(done.length){
